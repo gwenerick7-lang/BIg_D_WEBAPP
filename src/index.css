@@ -1,0 +1,301 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  html.dark {
+    color-scheme: dark;
+    --bd-canvas: #0c0c0e;
+    --bd-surface: #141418;
+    --bd-surface-elevated: #1b1b22;
+    --bd-surface-inset: #101014;
+    --bd-hero-bg: #211c17;
+    --bd-hero-art: #312519;
+    --bd-border: rgba(255, 255, 255, 0.09);
+    --bd-border-strong: rgba(255, 255, 255, 0.22);
+    --bd-text: #f5f5f7;
+    --bd-text-secondary: #a1a1aa;
+    --bd-text-muted: #71717a;
+    --bd-accent: #f5a623;
+    --bd-accent-hover: #fbbf24;
+    --bd-accent-ink: #09090b;
+    --bd-pill-active-bg: #23232b;
+    --bd-pill-active-border: #f4f4f5;
+    --bd-pill-active-text: #ffffff;
+    --bd-well-1: #2a231d;
+    --bd-well-2: #32211d;
+    --bd-well-3: #1b2a26;
+    --bd-map-land: #1a2421;
+    --bd-map-road: #0f1312;
+    --bd-map-park: #2d4a3e;
+  }
+
+  html.light {
+    color-scheme: light;
+    --bd-canvas: #f5f4f0;
+    --bd-surface: #ffffff;
+    --bd-surface-elevated: #f9f8f5;
+    --bd-surface-inset: #f1f0ec;
+    --bd-hero-bg: #f3e7d3;
+    --bd-hero-art: #f8ecd8;
+    --bd-border: #e4e3dd;
+    --bd-border-strong: #c8c6be;
+    --bd-text: #111115;
+    --bd-text-secondary: #52525b;
+    --bd-text-muted: #71717a;
+    --bd-accent: #f5a623;
+    --bd-accent-hover: #eab308;
+    --bd-accent-ink: #09090b;
+    --bd-pill-active-bg: #141418;
+    --bd-pill-active-border: #141418;
+    --bd-pill-active-text: #ffffff;
+    --bd-well-1: #efe3cf;
+    --bd-well-2: #f5e2da;
+    --bd-well-3: #dfece6;
+    --bd-map-land: #e3e9e4;
+    --bd-map-road: #ffffff;
+    --bd-map-park: #bdd6c8;
+  }
+
+  body {
+    font-family: 'DM Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--bd-canvas);
+    color: var(--bd-text);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Outfit', 'DM Sans', system-ui, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Theme-aware utility classes following Big D. Coffee & Tea Hub palette */
+.bd-canvas {
+  background-color: var(--bd-canvas);
+  color: var(--bd-text);
+}
+
+html.dark .bd-canvas {
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(245, 166, 35, 0.08), transparent),
+    radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.025), transparent 45%);
+}
+
+.bd-card {
+  background-color: var(--bd-surface);
+  border: 1px solid var(--bd-border);
+  color: var(--bd-text);
+}
+
+.bd-card-elevated {
+  background-color: var(--bd-surface-elevated);
+  border: 1px solid var(--bd-border);
+  color: var(--bd-text);
+}
+
+.bd-inset {
+  background-color: var(--bd-surface-inset);
+  border: 1px solid var(--bd-border);
+  color: var(--bd-text);
+}
+
+.bd-input {
+  background-color: var(--bd-surface-inset);
+  border: 1px solid var(--bd-border);
+  color: var(--bd-text);
+}
+
+html.light .bd-input {
+  background-color: #ffffff;
+  border-color: #dcdbd4;
+}
+
+.bd-input:focus {
+  outline: none;
+  border-color: #f5a623;
+}
+
+.bd-hero {
+  background-color: var(--bd-hero-bg);
+  border: 1px solid var(--bd-border);
+}
+
+.bd-hero-art {
+  background-color: var(--bd-hero-art);
+}
+
+/* VIP Chalkboard Card: intentionally retains Big D. dark chalkboard surface in both Dark & Light modes */
+.bd-vip-card {
+  background: linear-gradient(135deg, #1b1b22 0%, #121217 100%);
+  border: 1px solid rgba(245, 166, 35, 0.25);
+  color: #ffffff;
+}
+
+/* Mockup-faithful filter / toggle pills */
+.bd-pill {
+  background-color: var(--bd-surface);
+  border: 1px solid var(--bd-border);
+  color: var(--bd-text);
+  transition: all 0.15s ease;
+}
+
+.bd-pill:hover {
+  border-color: var(--bd-border-strong);
+}
+
+.bd-pill-active {
+  background-color: var(--bd-pill-active-bg);
+  border: 1.5px solid var(--bd-pill-active-border);
+  color: var(--bd-pill-active-text);
+  font-weight: 700;
+}
+
+/* Primary Big D. Amber CTA pill */
+.bd-btn-primary {
+  background-color: #f5a623;
+  color: #09090b;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.bd-btn-primary:hover:not(:disabled) {
+  background-color: #fbbf24;
+}
+
+.bd-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Secondary outlined pill button */
+.bd-btn-secondary {
+  background-color: var(--bd-surface);
+  border: 1px solid var(--bd-border);
+  color: var(--bd-text);
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.bd-btn-secondary:hover:not(:disabled) {
+  border-color: var(--bd-border-strong);
+  background-color: var(--bd-surface-elevated);
+}
+
+/* Neutral dark action button (e.g. Mark ready, Check code) */
+.bd-btn-neutral {
+  background-color: #272730;
+  color: #ffffff;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+html.light .bd-btn-neutral {
+  background-color: #141418;
+  color: #ffffff;
+}
+
+.bd-btn-neutral:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+/* Product thumbnail wells */
+.bd-well-0 {
+  background-color: var(--bd-well-1);
+}
+.bd-well-1 {
+  background-color: var(--bd-well-2);
+}
+.bd-well-2 {
+  background-color: var(--bd-well-3);
+}
+
+/* Semantic Status Pills (High contrast in both Dark & Light modes) */
+.bd-badge-amber {
+  background-color: rgba(245, 166, 35, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 166, 35, 0.32);
+}
+html.light .bd-badge-amber {
+  background-color: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.bd-badge-emerald {
+  background-color: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+html.light .bd-badge-emerald {
+  background-color: #d1fae5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+.bd-badge-rose {
+  background-color: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.35);
+}
+html.light .bd-badge-rose {
+  background-color: #ffe4e6;
+  color: #be123c;
+  border-color: #fecdd3;
+}
+
+.bd-badge-brand {
+  background-color: rgba(245, 166, 35, 0.18);
+  color: #fcd34d;
+}
+html.light .bd-badge-brand {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.bd-text-muted {
+  color: var(--bd-text-secondary);
+}
+
+.bd-text-soft {
+  color: var(--bd-text-muted);
+}
+
+.bd-divider {
+  border-color: var(--bd-border);
+}
+
+/* Custom sleek scrollbars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 120, 135, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 120, 135, 0.55);
+}
