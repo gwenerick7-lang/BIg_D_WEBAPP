@@ -100,10 +100,12 @@ export const AuthPortal: React.FC = () => {
         <div className="relative z-10 flex items-center gap-4 pt-2">
           <DrinkArt
             visual={{
-              primary: '#6e401f',
-              secondary: '#b87a46',
-              foam: '#f7f1e3',
+              primary: '#754621',
+              secondary: '#c98e54',
+              foam: '#f2e2c4',
               hasPearls: true,
+              imageUrl: '/assets/uno-menu/ccmt-okinawa-graham.png',
+              modelUrl: '/assets/models/ccmt-okinawa-graham.glb',
               kind: 'milktea',
             }}
             size="lg"
@@ -113,6 +115,8 @@ export const AuthPortal: React.FC = () => {
               primary: '#8c5223',
               secondary: '#efe2d1',
               foam: '#f5a623',
+              imageUrl: '/assets/uno-menu/ce-caramel-macchiato.png',
+              modelUrl: '/assets/models/ce-caramel-macchiato.glb',
               kind: 'coffee-iced',
             }}
             size="md"
@@ -121,6 +125,8 @@ export const AuthPortal: React.FC = () => {
             visual={{
               primary: '#d98a16',
               secondary: '#fbd157',
+              imageUrl: '/assets/uno-menu/sn-french-fries.png',
+              modelUrl: '/assets/models/sn-french-fries.glb',
               kind: 'fries',
             }}
             size="md"

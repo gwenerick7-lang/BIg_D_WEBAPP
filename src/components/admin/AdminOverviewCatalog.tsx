@@ -1243,10 +1243,19 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
                   <tr key={item.id}>
                     <td className="py-3 pl-5">
                       <div className="flex items-center gap-3">
-                        <span
-                          className="w-7 h-7 rounded-lg shrink-0"
-                          style={{ backgroundColor: item.visual.primary }}
-                        />
+                        {item.visual.imageUrl ? (
+                          <img
+                            src={item.visual.imageUrl}
+                            alt={item.name}
+                            className="w-9 h-9 rounded-lg object-contain shrink-0 bd-inset p-0.5"
+                            style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.3))' }}
+                          />
+                        ) : (
+                          <span
+                            className="w-7 h-7 rounded-lg shrink-0"
+                            style={{ backgroundColor: item.visual.primary }}
+                          />
+                        )}
                         <div>
                           <p className="font-bold">{item.name}</p>
                           <p className="text-xs bd-text-muted">

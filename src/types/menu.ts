@@ -1,4 +1,5 @@
 export type ThemeMode = 'dark' | 'light';
+export type ProductViewMode = 'image' | '3d';
 
 export type PortalRole = 'auth' | 'customer' | 'staff' | 'admin';
 
@@ -46,7 +47,10 @@ export type CategoryId =
   | 'fruit-tea-soda'
   | 'milk-based'
   | 'coffee-extraction'
+  | 'sea-salt-series'
   | 'blended'
+  | 'pastries'
+  | 'pasta'
   | 'snacks'
   | 'rice-meals'
   | 'extras';
@@ -87,7 +91,20 @@ export type VisualStyle = {
   secondary: string;
   foam?: string;
   hasPearls?: boolean;
-  kind: 'milktea' | 'fruittea' | 'coffee-iced' | 'coffee-hot' | 'frappe' | 'fries' | 'snack' | 'ricemeal' | 'extra';
+  imageUrl?: string;
+  modelUrl?: string;
+  kind:
+    | 'milktea'
+    | 'fruittea'
+    | 'coffee-iced'
+    | 'coffee-hot'
+    | 'frappe'
+    | 'pastry'
+    | 'pasta'
+    | 'fries'
+    | 'snack'
+    | 'ricemeal'
+    | 'extra';
 };
 
 export interface MenuItem {

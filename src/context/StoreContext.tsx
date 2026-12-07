@@ -16,6 +16,7 @@ import {
   PaymentMethod,
   PointsActivity,
   PortalRole,
+  ProductViewMode,
   RewardItem,
   StaffMember,
   StaffScreen,
@@ -137,6 +138,9 @@ const DEFAULT_CART: CartItem[] = [
 interface StoreContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
+  productViewMode: ProductViewMode;
+  setProductViewMode: (mode: ProductViewMode) => void;
+  toggleProductViewMode: () => void;
   portal: PortalRole;
   setPortal: (role: PortalRole) => void;
   authDefaultRole: 'customer' | 'staff' | 'admin';
@@ -313,6 +317,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [theme, setTheme] = useState<ThemeMode>(() =>
     safeLoad<ThemeMode>(STORAGE_KEYS.THEME, 'dark')
   );
+  const [productViewMode, setProductViewMode] = useState<ProductViewMode>('image');
   const [portal, setPortalState] = useState<PortalRole>(() =>
     safeLoad<PortalRole>(STORAGE_KEYS.PORTAL, 'customer')
   );
@@ -414,6 +419,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const toggleProductViewMode = useCallback(() => {
+    setProductViewMode((prev) => (prev === 'image' ? '3d' : 'image'));
   }, []);
 
   const setPortal = useCallback((role: PortalRole) => {
@@ -1908,6 +1917,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         theme,
         toggleTheme,
+        productViewMode,
+        setProductViewMode,
+        toggleProductViewMode,
         portal,
         setPortal,
         authDefaultRole,

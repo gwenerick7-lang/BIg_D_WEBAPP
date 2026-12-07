@@ -30,6 +30,7 @@ type CatalogFilterGroup =
   | 'fruit-tea'
   | 'coffee-milk'
   | 'blended'
+  | 'pastries-pasta'
   | 'food';
 
 /**
@@ -66,9 +67,9 @@ export const MockupProductCard: React.FC<{
       <div className="space-y-3">
         {/* Colored Thumbnail Well */}
         <div
-          className={`h-34 sm:h-40 rounded-2xl bd-well-${wellIndex % 3} flex items-center justify-center overflow-hidden relative`}
+          className={`h-38 sm:h-44 rounded-2xl bd-well-${wellIndex % 3} flex items-center justify-center overflow-hidden relative`}
         >
-          <div className="group-hover:scale-105 transition-transform duration-300">
+          <div className="w-full h-full flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
             <DrinkArt visual={item.visual} size="lg" transparent />
           </div>
           {soldOut && (
@@ -135,11 +136,18 @@ export const CustomerHomeView: React.FC = () => {
     branches.find((b) => b.id === selectedBranchId) || branches[0];
 
   const bestSellers = useMemo(() => {
-    const pickIds = ['dmt-okinawa', 'mb-strawberry-matcha', 'ce-caramel-macchiato', 'rm-pork-tonkatsu', 'bl-arjaos-triple-choc', 'sn-french-fries'];
+    const pickIds = [
+      'ccmt-okinawa-graham',
+      'ss-sea-salt-latte',
+      'pastry-dubai-chewy-cookie',
+      'rm-tapsilog',
+      'bl-arjaos-triple-choc',
+      'pasta-carbonara',
+    ];
     return pickIds
       .map((id) => menuItems.find((m) => m.id === id))
       .filter((m): m is MenuItem => Boolean(m))
-      .slice(0, 3);
+      .slice(0, 6);
   }, [menuItems]);
 
   const pointsToGold = Math.max(0, 1500 - customerPoints);
@@ -199,17 +207,20 @@ export const CustomerHomeView: React.FC = () => {
 
           {/* Right Artwork Box */}
           <div className="md:col-span-5">
-            <div className="h-52 sm:h-64 rounded-2xl bd-hero-art flex items-center justify-center gap-3 p-4 overflow-hidden">
+            <div className="h-56 sm:h-68 rounded-2xl bd-hero-art flex items-center justify-center gap-2 p-3 overflow-hidden">
               <DrinkArt
                 visual={{
-                  primary: '#6e401f',
-                  secondary: '#b87a46',
-                  foam: '#f7f1e3',
+                  primary: '#754621',
+                  secondary: '#c98e54',
+                  foam: '#f2e2c4',
                   hasPearls: true,
+                  imageUrl: '/assets/uno-menu/ccmt-okinawa-graham.png',
+                  modelUrl: '/assets/models/ccmt-okinawa-graham.glb',
                   kind: 'milktea',
                 }}
                 size="xl"
                 transparent
+                interactive3D
               />
             </div>
           </div>
@@ -375,9 +386,10 @@ export const CustomerCatalogView: React.FC = () => {
     { id: 'all', label: 'All Menu' },
     { id: 'milk-tea', label: 'Milk Tea' },
     { id: 'fruit-tea', label: 'Fruit Tea & Soda' },
-    { id: 'coffee-milk', label: 'Coffee & Milk' },
+    { id: 'coffee-milk', label: 'Coffee, Sea Salt & Milk' },
     { id: 'blended', label: 'Blended' },
-    { id: 'food', label: 'Snacks & Meals' },
+    { id: 'pastries-pasta', label: 'Pastries & Pasta' },
+    { id: 'food', label: 'Snacks & Rice Meals' },
   ];
 
   const groupedSections = useMemo(() => {
@@ -392,8 +404,14 @@ export const CustomerCatalogView: React.FC = () => {
       }
       if (filterGroup === 'fruit-tea') return cat.id === 'fruit-tea-soda';
       if (filterGroup === 'coffee-milk')
-        return cat.id === 'coffee-extraction' || cat.id === 'milk-based';
+        return (
+          cat.id === 'coffee-extraction' ||
+          cat.id === 'sea-salt-series' ||
+          cat.id === 'milk-based'
+        );
       if (filterGroup === 'blended') return cat.id === 'blended';
+      if (filterGroup === 'pastries-pasta')
+        return cat.id === 'pastries' || cat.id === 'pasta';
       if (filterGroup === 'food')
         return cat.id === 'snacks' || cat.id === 'rice-meals' || cat.id === 'extras';
       return true;
@@ -630,10 +648,10 @@ export const CustomerProductDetailView: React.FC = () => {
 
       {/* Main 2-Column Product Detail Grid (`04 Product detail.pdf`) */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 items-start">
-        {/* Left Large Illustration Box */}
+        {/* Left Large Illustration / Photo / Interactive 3D Box */}
         <div className="md:col-span-5">
-          <div className="aspect-square rounded-3xl bd-well-0 border bd-divider flex items-center justify-center p-8">
-            <DrinkArt visual={item.visual} size="xl" transparent />
+          <div className="aspect-square rounded-3xl bd-well-0 border bd-divider flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+            <DrinkArt visual={item.visual} size="xl" transparent interactive3D />
           </div>
         </div>
 
