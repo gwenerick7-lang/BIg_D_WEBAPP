@@ -4,8 +4,10 @@ import {
   ChevronRight,
   ClipboardList,
   MapPin,
+  Network,
   Plus,
   ShieldAlert,
+  Sparkles,
   Star,
   UserCheck,
   Users,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AdminScreen, AttendanceRecord, StaffMember } from '../../types/menu';
 import { useStore } from '../../context/StoreContext';
+import { useLiveClock } from '../../services/publicApis';
 
 // ============================================================================
 // A5 / Am5: STAFF & ROLES
@@ -30,7 +33,7 @@ export const AdminStaffRolesView: React.FC<{ searchQuery: string }> = ({ searchQ
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invName, setInvName] = useState('');
   const [invEmail, setInvEmail] = useState('');
-  const [invBranch, setInvBranch] = useState('Maginhawa Hub');
+  const [invBranch, setInvBranch] = useState('Santa Rosa Hub');
   const [invRole, setInvRole] = useState<StaffMember['roleGroup']>('Cashier');
 
   const filteredStaff = useMemo(() => {
@@ -50,7 +53,7 @@ export const AdminStaffRolesView: React.FC<{ searchQuery: string }> = ({ searchQ
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-black">Staff &amp; roles</h1>
           <p className="text-sm bd-text-muted mt-1">
-            27 staff across 3 branches · 5 roles · schedules, approvals and permissions
+            27 staff across 4 branches · 5 roles · schedules, approvals and permissions
           </p>
         </div>
 
@@ -264,7 +267,7 @@ export const AdminStaffRolesView: React.FC<{ searchQuery: string }> = ({ searchQ
 
           <div className="rounded-2xl bd-inset p-3.5 space-y-2">
             <p className="font-bold text-sm">Rico S. · Emergency leave</p>
-            <p className="text-xs bd-text-muted">Oct 14 · Maginhawa Hub · family emergency</p>
+            <p className="text-xs bd-text-muted">Santa Rosa Hub · family emergency</p>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -337,10 +340,10 @@ export const AdminStaffRolesView: React.FC<{ searchQuery: string }> = ({ searchQ
 
           <div className="space-y-3.5 text-xs">
             {[
-              { name: 'Dan Perez', sub: '41h of 40h · Katipunan Hub', tag: '+1h 00m', cls: 'bd-badge-rose', bar: 'bg-rose-500', pct: 100 },
-              { name: 'Jun Dizon', sub: '40h of 40h · Maginhawa Hub', tag: 'At limit', cls: 'bd-badge-amber', bar: 'bg-amber-400', pct: 100 },
-              { name: 'Rica Santos', sub: '38h of 40h · Maginhawa Hub', tag: '2h left', cls: 'bd-badge-emerald', bar: 'bg-emerald-500', pct: 95 },
-              { name: 'Lea Villanueva', sub: '36h of 40h · Maginhawa Hub', tag: '4h left', cls: 'bd-badge-emerald', bar: 'bg-emerald-500', pct: 90 },
+              { name: 'Dan Perez', sub: '41h of 40h · Katapatan Hub', tag: '+1h 00m', cls: 'bd-badge-rose', bar: 'bg-rose-500', pct: 100 },
+              { name: 'Jun Dizon', sub: '40h of 40h · Santa Rosa Hub', tag: 'At limit', cls: 'bd-badge-amber', bar: 'bg-amber-400', pct: 100 },
+              { name: 'Rica Santos', sub: '38h of 40h · Santa Rosa Hub', tag: '2h left', cls: 'bd-badge-emerald', bar: 'bg-emerald-500', pct: 95 },
+              { name: 'Lea Villanueva', sub: '36h of 40h · Taguig Hub', tag: '4h left', cls: 'bd-badge-emerald', bar: 'bg-emerald-500', pct: 90 },
             ].map((ot) => (
               <div key={ot.name} className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -408,9 +411,10 @@ export const AdminStaffRolesView: React.FC<{ searchQuery: string }> = ({ searchQ
               onChange={(e) => setInvBranch(e.target.value)}
               className="w-full bd-input rounded-xl px-4 py-2.5 text-sm"
             >
-              <option>Maginhawa Hub</option>
-              <option>Katipunan Hub</option>
-              <option>Tomas Morato Hub</option>
+              <option>Santa Rosa Hub</option>
+              <option>Uno Cabuyao Hub</option>
+              <option>Katapatan Hub</option>
+              <option>Taguig Hub</option>
             </select>
             <select
               value={invRole}
@@ -446,6 +450,7 @@ export const AdminAttendanceView: React.FC<{ searchQuery: string }> = ({ searchQ
     setAdminScreen,
     pushToast,
   } = useStore();
+  const clock = useLiveClock();
 
   const [filter, setFilter] = useState<'all' | AttendanceRecord['result']>('all');
   const [requireSelfie, setRequireSelfie] = useState(true);
@@ -473,8 +478,8 @@ export const AdminAttendanceView: React.FC<{ searchQuery: string }> = ({ searchQ
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-black">Attendance</h1>
           <p className="text-sm bd-text-muted mt-1">
-            Monday, October 12, 2026 · {attendanceRecords.length} clock-ins · every selfie is
-            checked against the staff ID photo
+            {clock.formattedDate} · {clock.formattedTime} PHT · {attendanceRecords.length} clock-ins
+            · every selfie is checked against the staff ID photo
           </p>
         </div>
 
@@ -499,7 +504,7 @@ export const AdminAttendanceView: React.FC<{ searchQuery: string }> = ({ searchQ
           </p>
           <p className="font-display text-3xl font-black">{attendanceRecords.length}</p>
           <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bd-badge-emerald">
-            All 3 branches
+            All 4 branches
           </span>
         </div>
 
@@ -1132,7 +1137,12 @@ export const AdminPointsView: React.FC<{ searchQuery: string }> = ({ searchQuery
     toggleRewardActive,
     addReward,
     pointsLedger,
+    loyaltyTransactions,
+    activeAssociationRules,
+    latestOilTick,
+    globalMaxBonusCap,
     adjustMemberPoints,
+    setAdminScreen,
     pushToast,
   } = useStore();
 
@@ -1156,11 +1166,19 @@ export const AdminPointsView: React.FC<{ searchQuery: string }> = ({ searchQuery
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-black">Big D. Points</h1>
           <p className="text-sm bd-text-muted mt-1">
-            Loyalty program · 1 point per ₱10 spent · all 3 branches
+            Loyalty program · 1 point per ₱10 spent · all 4 branches
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setAdminScreen('apriori')}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 text-amber-400" />
+            <span>Apriori Rules &amp; Oil Cap</span>
+          </button>
           <button
             type="button"
             onClick={() => addReward('Free Extra Cream Cheese', 250)}
@@ -1169,6 +1187,31 @@ export const AdminPointsView: React.FC<{ searchQuery: string }> = ({ searchQuery
             + New reward
           </button>
         </div>
+      </div>
+
+      {/* Dynamic Apriori Bundle & Oil Guardrail Callout */}
+      <div className="rounded-[20px] bd-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-amber-400/35">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bd-badge-amber">
+              {activeAssociationRules.filter((r) => r.isActive && r.changeStatus !== 'dropped').length} Active Bundle Rules
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bd-badge-emerald">
+              Oil Cap {Math.round(latestOilTick.bonusCapMultiplier * 100)}% (Max +
+              {Math.floor(globalMaxBonusCap * latestOilTick.bonusCapMultiplier)} bonus pts/order)
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm bd-text-muted">
+            Dynamic Apriori bundle bonuses are precomputed daily ({loyaltyTransactions.filter((t) => t.transactionType === 'apriori_bundle_bonus').length} bundle awards logged) and bounded by the Brent/PH diesel guardrail.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdminScreen('apriori')}
+          className="self-start sm:self-auto shrink-0 px-4 py-2 rounded-full bd-btn-primary text-xs cursor-pointer"
+        >
+          Inspect Graph &amp; Diffs
+        </button>
       </div>
 
       {/* 4 KPI Cards */}
@@ -1323,13 +1366,13 @@ export const AdminPointsView: React.FC<{ searchQuery: string }> = ({ searchQuery
                     <button
                       type="button"
                       onClick={() => toggleRewardActive(rw.id)}
-                      className={`w-10 h-5.5 rounded-full p-0.5 cursor-pointer ${
+                      className={`w-11 h-6 rounded-full p-0.5 cursor-pointer ${
                         rw.active ? 'bg-emerald-600' : 'bg-zinc-600/50'
                       }`}
                     >
                       <span
-                        className={`block w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                          rw.active ? 'translate-x-4.5' : 'translate-x-0'
+                        className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                          rw.active ? 'translate-x-5' : 'translate-x-0'
                         }`}
                       />
                     </button>
@@ -1792,7 +1835,7 @@ export const AdminCustomersView: React.FC<{ searchQuery: string }> = ({ searchQu
               <td className="py-3 font-bold">Rhea Bautista</td>
               <td className="py-3 font-mono-num">BD-2037</td>
               <td className="py-3 bd-text-muted">Wrong drink size — asked for refund</td>
-              <td className="py-3">Katipunan Hub</td>
+              <td className="py-3">Katapatan Hub</td>
               <td className="py-3">
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white">
                   Flagged
@@ -1805,7 +1848,7 @@ export const AdminCustomersView: React.FC<{ searchQuery: string }> = ({ searchQu
               <td className="py-3 bd-text-muted">
                 Great rider, milk teas sealed tight &amp; Pork Tonkatsu still hot!
               </td>
-              <td className="py-3">Maginhawa Hub</td>
+              <td className="py-3">Santa Rosa Hub</td>
               <td className="py-3">
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-emerald">
                   5 ★
@@ -1824,6 +1867,7 @@ export const AdminCustomersView: React.FC<{ searchQuery: string }> = ({ searchQu
 // ============================================================================
 export const AdminReportsView: React.FC = () => {
   const { branches, pushToast } = useStore();
+  const clock = useLiveClock();
   const [period, setPeriod] = useState<'Today' | '7 days' | '30 days' | 'This quarter'>('7 days');
 
   const dailySales = [
@@ -1851,7 +1895,8 @@ export const AdminReportsView: React.FC = () => {
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-black">Reports</h1>
           <p className="text-sm bd-text-muted mt-1">
-            All 3 branches · Oct 1 – Oct 7, 2026 · compared with the previous 7 days
+            All 4 branches · as of {clock.formattedShortDate} ({clock.formattedShortTime} PHT) ·
+            compared with the previous 7 days
           </p>
         </div>
 
@@ -2394,6 +2439,12 @@ export const AdminMobileMoreView: React.FC = () => {
       icon: Star,
     },
     {
+      id: 'apriori',
+      title: 'Apriori & loyalty rules',
+      subtitle: 'Bundle graph, daily diffs & oil guardrail',
+      icon: Network,
+    },
+    {
       id: 'customers',
       title: 'Customers',
       subtitle: 'Profiles, tiers and order history',
@@ -2428,7 +2479,7 @@ export const AdminMobileMoreView: React.FC = () => {
           </div>
           <div>
             <p className="font-display font-bold text-base">Lia M.</p>
-            <p className="text-xs bd-text-muted">Admin · All 3 branches</p>
+            <p className="text-xs bd-text-muted">Admin · All 4 branches</p>
           </div>
         </div>
         <button
@@ -2453,7 +2504,7 @@ export const AdminMobileMoreView: React.FC = () => {
             >
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-full bd-badge-emerald flex items-center justify-center shrink-0">
-                  <Icon className="w-4.5 h-4.5" />
+                  <Icon className="w-4 h-4" />
                 </div>
                 <div>
                   <p className="font-display font-bold text-sm">{r.title}</p>

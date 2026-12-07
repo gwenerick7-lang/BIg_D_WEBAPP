@@ -123,6 +123,9 @@ export const CustomerHomeView: React.FC = () => {
     menuItems,
     branches,
     selectedBranchId,
+    branchWeather,
+    locatingUser,
+    requestUserLocation,
     customerPoints,
     setCustomerScreen,
     openProductDetail,
@@ -149,11 +152,20 @@ export const CustomerHomeView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-center">
           {/* Left Copy */}
           <div className="md:col-span-7 space-y-4">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bd-card text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bd-card text-xs font-semibold">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  nearestBranch.status === 'Closed now' ? 'bg-rose-500' : 'bg-emerald-500'
+                }`}
+              />
               <span>
-                Open now at {nearestBranch.name} · {nearestBranch.hours}
+                {nearestBranch.shortName} · {nearestBranch.status} ({nearestBranch.hours})
               </span>
+              {branchWeather && (
+                <span className="text-amber-500 font-bold">
+                  · {branchWeather.temperatureC}°C {branchWeather.conditionLabel}
+                </span>
+              )}
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl font-black tracking-tight leading-[1.06]">
@@ -283,20 +295,41 @@ export const CustomerHomeView: React.FC = () => {
         {/* Nearest Store Card */}
         <div className="rounded-[20px] bd-card p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest bd-text-muted">
-              NEAREST STORE
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-widest bd-text-muted">
+                NEAREST STORE · {nearestBranch.distanceMi} MI ({nearestBranch.distanceKm} KM)
+              </p>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  nearestBranch.status === 'Closed now'
+                    ? 'bd-badge-rose'
+                    : nearestBranch.status === 'Opening Soon'
+                    ? 'bd-badge-amber'
+                    : 'bd-badge-emerald'
+                }`}
+              >
+                {nearestBranch.status}
+              </span>
+            </div>
             <h3 className="font-display text-xl font-extrabold mt-1">{nearestBranch.name}</h3>
             <p className="text-xs sm:text-sm bd-text-muted mt-1">{nearestBranch.address}</p>
           </div>
 
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setCustomerScreen('stores')}
               className="px-5 py-2.5 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
             >
               Open store locator
+            </button>
+            <button
+              type="button"
+              onClick={requestUserLocation}
+              disabled={locatingUser}
+              className="px-4 py-2.5 rounded-full bd-pill text-xs font-bold text-amber-500 cursor-pointer"
+            >
+              {locatingUser ? 'Locating...' : 'Use my GPS'}
             </button>
           </div>
         </div>

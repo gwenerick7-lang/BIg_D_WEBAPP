@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChefHat,
   ChevronRight,
+  Clock,
   Coffee,
   Home,
   MapPin,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { useLiveClock } from '../../services/publicApis';
 import { CustomerScreen } from '../../types/menu';
 import { BrandLogo } from '../shared/BrandLogo';
 import { FloatingControls } from '../shared/FloatingControls';
@@ -48,12 +50,14 @@ export const CustomerShell: React.FC = () => {
     setCustomerScreen,
     cart,
     customerProfile,
+    branchWeather,
     isMenuDrawerOpen,
     setIsMenuDrawerOpen,
     setMenuBoardsOpen,
     setPortal,
     logoutToAuth,
   } = useStore();
+  const clock = useLiveClock();
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const showMobileBottomNav = MOBILE_BOTTOM_NAV_SCREENS.includes(customerScreen);
@@ -134,8 +138,22 @@ export const CustomerShell: React.FC = () => {
             </nav>
           </div>
 
-          {/* Right: Menu Boards shortcut + Cart Pill + User Initials Avatar */}
-          <div className="flex items-center gap-2.5">
+          {/* Right: Live PHT Clock + Menu Boards + Cart Pill + User Initials Avatar */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <div
+              title={`Live Philippine Time (${clock.syncedSource})`}
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bd-card text-xs font-mono-num bd-text-muted"
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-bold text-[var(--bd-text)]">{clock.formattedTime}</span>
+              <span>PHT</span>
+              {branchWeather && (
+                <span className="pl-1 border-l bd-divider text-amber-500 font-bold">
+                  {branchWeather.temperatureC}°C
+                </span>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setMenuBoardsOpen(true)}

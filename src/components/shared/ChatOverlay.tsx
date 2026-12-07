@@ -41,7 +41,7 @@ export const ChatOverlay: React.FC = () => {
     },
     manager: {
       title: 'Branch Manager',
-      subtitle: 'Online · Maginhawa Hub',
+      subtitle: 'Online · Santa Rosa Hub',
       badge: 'Orders & management',
       initials: 'BM',
       placeholder: 'Type your message',

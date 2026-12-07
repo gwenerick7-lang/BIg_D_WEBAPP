@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Camera, Check, Lock, QrCode, RefreshCw, Upload, Zap } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { useLiveClock } from '../../services/publicApis';
 import { BrandLogo } from '../shared/BrandLogo';
 import { ThemeToggleButton } from '../shared/FloatingControls';
 import { DrinkArt } from '../DrinkArt';
@@ -17,6 +18,7 @@ type VerificationStage =
 
 export const AuthPortal: React.FC = () => {
   const { authDefaultRole, setPortal, recordStaffClockIn } = useStore();
+  const clock = useLiveClock();
 
   const [role, setRole] = useState<RoleChoice>(authDefaultRole);
   const [staffMethod, setStaffMethod] = useState<StaffMethod>('password');
@@ -54,10 +56,7 @@ export const AuthPortal: React.FC = () => {
     }
   };
 
-  const capturedTime = new Date().toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const capturedTime = clock.formattedShortTime;
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bd-canvas">
@@ -93,7 +92,7 @@ export const AuthPortal: React.FC = () => {
           </h1>
           <p className="text-zinc-300 text-sm sm:text-base leading-relaxed">
             Cream cheese milk teas, espresso extractions, frappes, snacks &amp; rice meals across
-            three Big D. Coffee &amp; Tea Hub branches.
+            four official Big D. Coffee &amp; Tea Hub branches in Santa Rosa, Cabuyao &amp; Taguig.
           </p>
         </div>
 
@@ -362,7 +361,7 @@ export const AuthPortal: React.FC = () => {
                   <Check className="w-7 h-7 stroke-[2.6]" />
                 </div>
                 <h3 className="font-display text-xl font-bold">Rico Santos</h3>
-                <p className="text-xs bd-text-muted">Barista &amp; Kitchen · Maginhawa Hub</p>
+                <p className="text-xs bd-text-muted">Barista &amp; Kitchen · Santa Rosa Hub</p>
                 <span className="px-3 py-1 rounded-full text-xs font-bold bd-badge-emerald">
                   Staff ID verified via QR
                 </span>
@@ -504,7 +503,7 @@ export const AuthPortal: React.FC = () => {
                   <Check className="w-7 h-7 stroke-[2.6]" />
                 </div>
                 <h3 className="font-display text-xl font-bold">Rico Santos</h3>
-                <p className="text-xs bd-text-muted">Barista &amp; Kitchen · Maginhawa Hub</p>
+                <p className="text-xs bd-text-muted">Barista &amp; Kitchen · Santa Rosa Hub</p>
                 <span className="px-3 py-1 rounded-full text-xs font-bold bd-badge-emerald">
                   Staff ID verified via QR
                 </span>
