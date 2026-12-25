@@ -35,11 +35,7 @@ export const ViewModeToggleButton: React.FC<ViewModeToggleButtonProps> = ({
     const next = is3D ? 'image' : '3d';
     toggleProductViewMode();
     pushToast({
-      title: next === '3d' ? 'Switched to 3D View' : 'Switched to Image View',
-      subtitle:
-        next === '3d'
-          ? 'Loading interactive 3D models — tap Image anytime for instant photos.'
-          : 'Showing fast high-resolution Uno Cabuyao product photos.',
+      title: next === '3d' ? '3d Assets in the making' : 'Switched to Image View',
       tone: 'amber',
     });
   };

@@ -1,10 +1,7 @@
-import React, { Suspense } from 'react';
-import { Loader2 } from 'lucide-react';
+import React from 'react';
 import { VisualStyle } from '../types/menu';
 import { useStore } from '../context/StoreContext';
 import { assetUrl } from '../utils/assetUrl';
-
-const LazyModel3DViewer = React.lazy(() => import('./shared/Model3DViewer'));
 
 interface DrinkArtProps {
   visual: VisualStyle;
@@ -32,10 +29,9 @@ export const DrinkArt: React.FC<DrinkArtProps> = ({
 
   const uid = React.useId().replace(/:/g, '');
 
-  // Use 3D viewer on lg/xl cards, hero, and detail view when customer selects 3D mode
+  // Show placeholder notice on lg/xl cards, hero, and detail view when customer selects 3D mode
   const show3D =
     productViewMode === '3d' &&
-    Boolean(visual.modelUrl) &&
     (size === 'lg' || size === 'xl' || interactive3D);
 
   const productDropShadowStyle: React.CSSProperties = {
@@ -64,22 +60,12 @@ export const DrinkArt: React.FC<DrinkArtProps> = ({
         style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
       />
 
-      {show3D && visual.modelUrl ? (
-        <Suspense
-          fallback={
-            <div className="relative z-10 flex flex-col items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/15 text-white text-[11px] font-bold shadow-lg">
-              <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" />
-              <span>Loading 3D...</span>
-            </div>
-          }
-        >
-          <LazyModel3DViewer
-            modelUrl={assetUrl(visual.modelUrl)}
-            fallbackImageUrl={visual.imageUrl ? assetUrl(visual.imageUrl) : undefined}
-            kind={visual.kind}
-            interactive={interactive3D}
-          />
-        </Suspense>
+      {show3D ? (
+        <div className="relative z-10 flex items-center justify-center text-center px-3 py-2">
+          <span className="px-3 py-1.5 rounded-xl bg-zinc-950/80 border border-white/15 text-amber-400 text-xs font-bold shadow-lg">
+            3d Assets in the making
+          </span>
+        </div>
       ) : visual.imageUrl ? (
         <img
           src={assetUrl(visual.imageUrl)}

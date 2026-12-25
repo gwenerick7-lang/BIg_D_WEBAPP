@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Image as ImageIcon, Loader2, Rotate3d } from 'lucide-react';
 import { VisualStyle } from '../../types/menu';
 import { useStore } from '../../context/StoreContext';
@@ -97,6 +98,7 @@ export const Model3DViewer: React.FC<Model3DViewerProps> = ({
     let releaseSlot: (() => void) | null = null;
     let renderer: THREE.WebGLRenderer | null = null;
     let controls: OrbitControls | null = null;
+    let envRenderTarget: THREE.WebGLRenderTarget | null = null;
     let rafId = 0;
     let resizeObserver: ResizeObserver | null = null;
 
@@ -151,7 +153,15 @@ export const Model3DViewer: React.FC<Model3DViewerProps> = ({
       renderer.setSize(width, height);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.15;
+
+      // Studio PMREM environment map so clear plastic cups, lids, and ice catch realistic specular reflections
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+      scene.environment = envRenderTarget.texture;
+      roomEnv.dispose();
+      pmrem.dispose();
 
       host.innerHTML = '';
       renderer.domElement.style.width = '100%';
@@ -178,6 +188,42 @@ export const Model3DViewer: React.FC<Model3DViewerProps> = ({
       const mountGLTF = (gltf: GLTF) => {
         if (cancelled || !renderer) return;
         const root = gltf.scene.clone(true);
+
+        // Clean alpha sorting & depthWrite for layered transparent drink cups (liquid/ice inside -> plastic shell -> decal/droplets)
+        root.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          const name = obj.name.toLowerCase();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => {
+            if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+            if (name.includes('plastic_cup') || name.includes('plastic_lid') || name.includes('lid_ribs')) {
+              mat.transparent = true;
+              mat.depthWrite = false;
+              mat.side = THREE.FrontSide;
+              obj.renderOrder = 4;
+            } else if (name.includes('droplet')) {
+              mat.transparent = true;
+              mat.depthWrite = false;
+              obj.renderOrder = 5;
+            } else if (name.includes('logo') || name.includes('decal')) {
+              mat.transparent = true;
+              mat.depthWrite = false;
+              obj.renderOrder = 6;
+            } else if (name.includes('ice')) {
+              mat.transparent = true;
+              mat.depthWrite = false;
+              obj.renderOrder = 2;
+            } else if (name.includes('liquid') || name.includes('drink')) {
+              mat.transparent = true;
+              mat.depthWrite = true;
+              obj.renderOrder = 1;
+            } else if (name.includes('foam')) {
+              mat.transparent = true;
+              mat.depthWrite = false;
+              obj.renderOrder = 3;
+            }
+          });
+        });
 
         // Normalize model center & scale so every cup/plate fills the frame consistently
         const box = new THREE.Box3().setFromObject(root);
@@ -263,6 +309,7 @@ export const Model3DViewer: React.FC<Model3DViewerProps> = ({
       if (rafId) window.cancelAnimationFrame(rafId);
       if (resizeObserver) resizeObserver.disconnect();
       if (controls) controls.dispose();
+      if (envRenderTarget) envRenderTarget.dispose();
       if (renderer) {
         renderer.dispose();
         renderer.forceContextLoss();
