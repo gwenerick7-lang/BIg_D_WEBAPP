@@ -24,12 +24,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       className={`inline-flex items-center gap-2.5 select-none ${onClick ? 'cursor-pointer group' : ''}`}
     >
       <img
-        src={assetUrl('/assets/big_d_logo-removebg-preview.png')}
+        src={assetUrl('/assets/big_d_logo_hd.png')}
         alt="BIG D. Coffee & Tea Hub"
         className={`${
-          compact ? 'h-7 sm:h-8' : 'h-8 sm:h-9'
+          compact ? 'h-9 sm:h-11' : 'h-12 sm:h-14'
         } w-auto max-w-none object-contain shrink-0 transition-opacity ${
-          isDark ? 'brightness-0 invert opacity-95 group-hover:opacity-100' : 'brightness-0 opacity-90 group-hover:opacity-100'
+          isDark ? 'brightness-0 invert' : 'brightness-0'
         }`}
       />
 
