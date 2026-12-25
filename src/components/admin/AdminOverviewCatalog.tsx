@@ -1,8 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, Navigation, Plus, Search, Sparkles, X } from 'lucide-react';
 import { CATEGORIES } from '../../data/menuData';
+import {
+  PublicHoliday,
+  fetchPhilippineHolidays,
+  getGoogleMapsDirectionsUrl,
+  useLiveClock,
+} from '../../services/publicApis';
 import { CategoryId, Order, OrderStatus } from '../../types/menu';
+import { formatRuleLabel } from '../../services/loyaltyRuleService';
 import { useStore } from '../../context/StoreContext';
+import { GoogleMapEmbed } from '../shared/GoogleMapEmbed';
+import { OilPriceTickerWidget } from './OilPriceTickerWidget';
 
 function orderStatusBadge(st: OrderStatus) {
   switch (st) {
@@ -27,7 +36,17 @@ function orderStatusBadge(st: OrderStatus) {
 // A1 / Am1: ADMIN DASHBOARD
 // ============================================================================
 export const AdminDashboardView: React.FC<{ searchQuery: string }> = ({ searchQuery }) => {
-  const { orders, branches, setAdminScreen, updateOrderStatus, pushToast } = useStore();
+  const {
+    orders,
+    branches,
+    menuItems,
+    activeMiningRun,
+    activeAssociationRules,
+    setAdminScreen,
+    updateOrderStatus,
+    pushToast,
+  } = useStore();
+  const clock = useLiveClock();
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'flagged'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>(['BD-2042', 'BD-2037']);
 
@@ -58,7 +77,7 @@ export const AdminDashboardView: React.FC<{ searchQuery: string }> = ({ searchQu
       <div>
         <h1 className="font-display text-3xl sm:text-4xl font-black">Dashboard</h1>
         <p className="text-sm bd-text-muted mt-1">
-          All 3 branches · Wednesday, October 7, 2026
+          All 4 branches · {clock.formattedDate} · {clock.formattedTime} PHT
         </p>
       </div>
 
@@ -177,6 +196,69 @@ export const AdminDashboardView: React.FC<{ searchQuery: string }> = ({ searchQu
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* Apriori Bundle Pulse + Stock-Style Oil Price Guardrail Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-7 rounded-[20px] bd-card p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bd-badge-amber mb-1.5">
+                <Sparkles className="w-3 h-3" />
+                <span>Snapshot #{activeMiningRun.runId} · {activeMiningRun.runDate}</span>
+              </div>
+              <h2 className="font-display text-lg font-extrabold">
+                Active Apriori Bundle Boosters
+              </h2>
+              <p className="text-xs bd-text-muted">
+                +{activeMiningRun.newRulesCount} new · {activeMiningRun.modifiedRulesCount} modified
+                · −{activeMiningRun.droppedRulesCount} dropped today (zero checkout latency)
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAdminScreen('apriori')}
+              className="px-4 py-2 rounded-full bd-btn-primary text-xs cursor-pointer"
+            >
+              Open Graph &amp; Diffs
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {activeAssociationRules
+              .filter((r) => r.isActive && r.changeStatus !== 'dropped')
+              .sort((a, b) => b.lift - a.lift)
+              .slice(0, 4)
+              .map((rule) => (
+                <div
+                  key={rule.ruleId}
+                  onClick={() => setAdminScreen('apriori')}
+                  className="rounded-2xl bd-inset p-3.5 flex items-center justify-between gap-2 hover:border-amber-400/50 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-xs sm:text-sm truncate">
+                      {formatRuleLabel(rule, menuItems)}
+                    </p>
+                    <p className="text-[11px] font-mono-num bd-text-muted mt-0.5">
+                      Lift {rule.lift.toFixed(2)}× · Conf {(rule.confidence * 100).toFixed(0)}% ·{' '}
+                      <span className="uppercase">{rule.changeStatus}</span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 px-2.5 py-1 rounded-full text-xs font-mono-num font-bold bd-badge-emerald">
+                    +{rule.bonusPoints} pts
+                  </span>
+                </div>
+              ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-5">
+          <OilPriceTickerWidget
+            compact
+            onOpenFullConsole={() => setAdminScreen('apriori')}
+          />
         </div>
       </div>
 
@@ -338,7 +420,7 @@ export const AdminDashboardView: React.FC<{ searchQuery: string }> = ({ searchQu
               <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
                 Flagged by staff
               </span>
-              <p className="font-display font-bold text-sm">BD-2037 · Katipunan Hub</p>
+              <p className="font-display font-bold text-sm">BD-2037 · Katapatan Hub</p>
               <p className="text-xs bd-text-muted">
                 Customer says the blended drink size was wrong. Dan P. asked for a refund review.
               </p>
@@ -357,7 +439,7 @@ export const AdminDashboardView: React.FC<{ searchQuery: string }> = ({ searchQu
               </span>
               <p className="font-display font-bold text-sm">Hazelnut Charcoal Latte</p>
               <p className="text-xs bd-text-muted">
-                Switched off at Maginhawa Hub by Rica S. 10 min ago.
+                Switched off at Santa Rosa by Rica S. 10 min ago.
               </p>
               <button
                 type="button"
@@ -769,9 +851,10 @@ export const AdminOrdersView: React.FC<{ searchQuery: string }> = ({ searchQuery
 
           <div className="space-y-3 text-xs">
             {[
-              { name: 'Maginhawa Hub', time: '06:50', pct: 68, over: false },
-              { name: 'Katipunan Hub', time: '08:40', pct: 90, over: true },
-              { name: 'Tomas Morato Hub', time: '07:20', pct: 74, over: false },
+              { name: 'Santa Rosa', time: '06:50', pct: 68, over: false },
+              { name: 'Katapatan', time: '08:40', pct: 90, over: true },
+              { name: 'Uno Cabuyao', time: '07:10', pct: 70, over: false },
+              { name: 'Taguig', time: '07:20', pct: 74, over: false },
             ].map((b) => (
               <div key={b.name} className="space-y-1">
                 <div className="flex justify-between font-semibold">
@@ -793,8 +876,8 @@ export const AdminOrdersView: React.FC<{ searchQuery: string }> = ({ searchQuery
           </div>
 
           <p className="text-xs bd-text-muted leading-relaxed">
-            Katipunan Hub is over target on 4 of its last 10 orders. Consider shifting 1 barista
-            from Tomas Morato Hub during the 11 AM to 1 PM rush.
+            Katapatan (Always open 24h) is slightly over prep target during rush hours. Consider
+            rotating 1 extra barista between Santa Rosa &amp; Katapatan.
           </p>
         </div>
 
@@ -1084,7 +1167,7 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
             <div className="rounded-xl bd-inset p-3.5 flex items-center justify-between gap-2">
               <div>
                 <p className="font-bold text-sm">Caramel Macchiato · Iced 16 oz</p>
-                <p className="text-xs bd-text-muted">Katipunan Hub · requested by Lia Mendoza</p>
+                <p className="text-xs bd-text-muted">Katapatan · requested by Lia Mendoza</p>
               </div>
               <span className="font-mono-num font-bold text-amber-500 text-sm">₱100 → ₱105</span>
             </div>
@@ -1136,9 +1219,10 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
                 <th className="py-3">Price</th>
                 <th className="py-3">Cost</th>
                 <th className="py-3">Margin</th>
-                <th className="py-3">Maginhawa</th>
-                <th className="py-3">Katipunan</th>
-                <th className="py-3">T. Morato</th>
+                <th className="py-3">Santa Rosa</th>
+                <th className="py-3">Katapatan</th>
+                <th className="py-3">Uno Cabuyao</th>
+                <th className="py-3">Taguig</th>
                 <th className="py-3">Status</th>
                 <th className="py-3 pr-5" />
               </tr>
@@ -1150,18 +1234,28 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
                 const marg = Math.round(((baseP - cost) / baseP) * 100);
                 const catName = CATEGORIES.find((c) => c.id === item.category)?.name;
                 const globalOff = soldOutItemIds.includes(item.id);
-                const magOff = globalOff || (branchSoldOutMap.maginhawa || []).includes(item.id);
-                const katOff = globalOff || (branchSoldOutMap.katipunan || []).includes(item.id);
-                const morOff = globalOff || (branchSoldOutMap.morato || []).includes(item.id);
+                const srOff = globalOff || (branchSoldOutMap.santarosa || []).includes(item.id);
+                const katOff = globalOff || (branchSoldOutMap.katapatan || []).includes(item.id);
+                const unoOff = globalOff || (branchSoldOutMap.unocabuyao || []).includes(item.id);
+                const tagOff = globalOff || (branchSoldOutMap.taguig || []).includes(item.id);
 
                 return (
                   <tr key={item.id}>
                     <td className="py-3 pl-5">
                       <div className="flex items-center gap-3">
-                        <span
-                          className="w-7 h-7 rounded-lg shrink-0"
-                          style={{ backgroundColor: item.visual.primary }}
-                        />
+                        {item.visual.imageUrl ? (
+                          <img
+                            src={item.visual.imageUrl}
+                            alt={item.name}
+                            className="w-9 h-9 rounded-lg object-contain shrink-0 bd-inset p-0.5"
+                            style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.3))' }}
+                          />
+                        ) : (
+                          <span
+                            className="w-7 h-7 rounded-lg shrink-0"
+                            style={{ backgroundColor: item.visual.primary }}
+                          />
+                        )}
                         <div>
                           <p className="font-bold">{item.name}</p>
                           <p className="text-xs bd-text-muted">
@@ -1174,20 +1268,22 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
                     <td className="py-3 font-mono-num font-bold">₱{baseP}</td>
                     <td className="py-3 font-mono-num bd-text-muted">₱{cost}</td>
                     <td className="py-3 font-mono-num font-semibold">{marg}%</td>
-                    {(['maginhawa', 'katipunan', 'morato'] as const).map((brId, idx) => {
-                      const isOff = idx === 0 ? magOff : idx === 1 ? katOff : morOff;
+                    {(['santarosa', 'katapatan', 'unocabuyao', 'taguig'] as const).map(
+                      (brId, idx) => {
+                        const isOff =
+                          idx === 0 ? srOff : idx === 1 ? katOff : idx === 2 ? unoOff : tagOff;
                       return (
                         <td key={brId} className="py-3">
                           <button
                             type="button"
                             onClick={() => toggleBranchItemStock(brId, item.id)}
-                            className={`w-10 h-5.5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                            className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
                               !isOff ? 'bg-emerald-600' : 'bg-zinc-600/50'
                             }`}
                           >
                             <span
-                              className={`block w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                                !isOff ? 'translate-x-4.5' : 'translate-x-0'
+                              className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                                !isOff ? 'translate-x-5' : 'translate-x-0'
                               }`}
                             />
                           </button>
@@ -1260,10 +1356,11 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
 
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <span className={`px-2 py-0.5 rounded-full ${isOff ? 'bd-badge-rose' : 'bd-badge-emerald'}`}>
-                  Maginhawa · {isOff ? 'Off' : 'On'}
+                  Santa Rosa · {isOff ? 'Off' : 'On'}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bd-badge-emerald">Katipunan · On</span>
-                <span className="px-2 py-0.5 rounded-full bd-badge-emerald">T. Morato · On</span>
+                <span className="px-2 py-0.5 rounded-full bd-badge-emerald">Katapatan · On</span>
+                <span className="px-2 py-0.5 rounded-full bd-badge-emerald">Uno Cabuyao · On</span>
+                <span className="px-2 py-0.5 rounded-full bd-badge-emerald">Taguig · On</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -1529,11 +1626,30 @@ export const AdminBranchesView: React.FC = () => {
     setAdminScreen,
     pushToast,
   } = useStore();
+  const clock = useLiveClock();
 
-  const [managedId, setManagedId] = useState(branches[0]?.id || 'maginhawa');
+  const [managedId, setManagedId] = useState(branches[0]?.id || 'santarosa');
   const managedBranch = branches.find((b) => b.id === managedId) || branches[0];
   const [prepTarget, setPrepTarget] = useState(managedBranch.prepTarget);
   const [radiusKm, setRadiusKm] = useState(String(managedBranch.radiusKm));
+  const [showHolidays, setShowHolidays] = useState(false);
+  const [holidays, setHolidays] = useState<PublicHoliday[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPhilippineHolidays(clock.phtYear).then((list) => {
+      if (active) setHolidays(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [clock.phtYear]);
+
+  const statusBadgeClass = (status: string) => {
+    if (status === 'Closed now') return 'bd-badge-rose';
+    if (status === 'Opening Soon') return 'bd-badge-amber';
+    return 'bd-badge-emerald';
+  };
 
   return (
     <div className="space-y-6">
@@ -1541,13 +1657,14 @@ export const AdminBranchesView: React.FC = () => {
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-black">Branches</h1>
           <p className="text-sm bd-text-muted mt-1">
-            3 branches · Quezon City · all open today
+            4 official branches · Santa Rosa, Uno Cabuyao, Katapatan &amp; Taguig · Live Google Maps
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            onClick={() => setAdminScreen('reports')}
             className="hidden sm:inline-flex px-4 py-2.5 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
           >
             Compare branches
@@ -1563,63 +1680,74 @@ export const AdminBranchesView: React.FC = () => {
         </div>
       </div>
 
-      {/* 3 Branch Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* 4 Official Branch Cards with Live Google Maps */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {branches.map((b) => (
-          <div key={b.id} className="rounded-[20px] bd-card p-5 space-y-4">
-            <div className="h-20 rounded-2xl bd-inset flex items-center justify-center">
-              <span className="w-3.5 h-3.5 rounded-full bg-amber-400 ring-4 ring-amber-400/25" />
-            </div>
+          <div key={b.id} className="rounded-[20px] bd-card p-5 space-y-4 flex flex-col justify-between">
+            <div className="space-y-4">
+              <GoogleMapEmbed branch={b} compact heightClass="h-32" />
 
-            <div>
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="font-display text-base font-extrabold leading-snug">{b.name}</h2>
+                  <span
+                    className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusBadgeClass(
+                      b.status
+                    )}`}
+                  >
+                    {b.status}
+                  </span>
+                </div>
+                <p className="text-xs bd-text-muted mt-1 line-clamp-2">{b.address}</p>
+                <p className="text-xs font-medium mt-1">Hours · {b.hours}</p>
+              </div>
+
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-extrabold">{b.name}</h2>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                    b.status.includes('Busy') ? 'bd-badge-amber' : 'bd-badge-emerald'
-                  }`}
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-full bg-amber-400/20 text-amber-500 text-xs font-bold flex items-center justify-center">
+                    {b.managerInitials}
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold">{b.managerName}</p>
+                    <p className="text-[11px] bd-text-muted">Branch manager</p>
+                  </div>
+                </div>
+                <a
+                  href={getGoogleMapsDirectionsUrl(b.lat, b.lng, b.address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bd-inset text-[11px] font-bold hover:text-amber-400"
                 >
-                  {b.status}
-                </span>
+                  <Navigation className="w-3 h-3 text-amber-400" />
+                  <span>Map</span>
+                </a>
               </div>
-              <p className="text-xs bd-text-muted mt-1">{b.address}</p>
-              <p className="text-xs font-medium mt-1">Hours {b.hours}</p>
-            </div>
 
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-full bg-amber-400/20 text-amber-500 text-xs font-bold flex items-center justify-center">
-                {b.managerInitials}
-              </span>
-              <div>
-                <p className="text-xs font-bold">{b.managerName}</p>
-                <p className="text-[11px] bd-text-muted">Branch manager</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 rounded-2xl bd-inset p-3.5 text-xs">
-              <div>
-                <p className="text-[10px] bd-text-muted uppercase font-bold">SALES TODAY</p>
-                <p className="font-mono-num font-extrabold text-base mt-0.5">
-                  ₱{b.salesToday.toLocaleString()}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] bd-text-muted uppercase font-bold">ORDERS</p>
-                <p className="font-mono-num font-extrabold text-base mt-0.5">{b.ordersToday}</p>
-              </div>
-              <div>
-                <p className="text-[10px] bd-text-muted uppercase font-bold">ON SHIFT</p>
-                <p className="font-mono-num font-extrabold text-base mt-0.5">
-                  {b.onShift} of {b.totalStaff}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] bd-text-muted uppercase font-bold">AVG. PREP</p>
-                <p className="font-mono-num font-extrabold text-base mt-0.5">{b.avgPrep}</p>
+              <div className="grid grid-cols-2 gap-2.5 rounded-2xl bd-inset p-3.5 text-xs">
+                <div>
+                  <p className="text-[10px] bd-text-muted uppercase font-bold">SALES TODAY</p>
+                  <p className="font-mono-num font-extrabold text-base mt-0.5">
+                    ₱{b.salesToday.toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] bd-text-muted uppercase font-bold">ORDERS</p>
+                  <p className="font-mono-num font-extrabold text-base mt-0.5">{b.ordersToday}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] bd-text-muted uppercase font-bold">ON SHIFT</p>
+                  <p className="font-mono-num font-extrabold text-base mt-0.5">
+                    {b.onShift} of {b.totalStaff}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] bd-text-muted uppercase font-bold">AVG. PREP</p>
+                  <p className="font-mono-num font-extrabold text-base mt-0.5">{b.avgPrep}</p>
+                </div>
               </div>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -1665,7 +1793,7 @@ export const AdminBranchesView: React.FC = () => {
             <tbody className="divide-y bd-divider">
               {branches.map((b) => (
                 <tr key={b.id}>
-                  <td className="py-3 font-bold">{b.name}</td>
+                  <td className="py-3 font-bold">{b.shortName}</td>
                   <td className="py-3 font-mono-num font-semibold">{b.sales30d}</td>
                   <td className="py-3 font-mono-num">{b.orders30d}</td>
                   <td className="py-3 font-mono-num">₱{b.avgTicket}</td>
@@ -1680,23 +1808,38 @@ export const AdminBranchesView: React.FC = () => {
                 </tr>
               ))}
               <tr className="font-extrabold">
-                <td className="py-3">All branches</td>
-                <td className="py-3 font-mono-num">₱546k</td>
-                <td className="py-3 font-mono-num">2,169</td>
+                <td className="py-3">All 4 branches</td>
+                <td className="py-3 font-mono-num">₱698k</td>
+                <td className="py-3 font-mono-num">2,774</td>
                 <td className="py-3 font-mono-num">₱252</td>
-                <td className="py-3 font-mono-num">07:42</td>
-                <td className="py-3 font-mono-num">4.7 ★</td>
+                <td className="py-3 font-mono-num">07:38</td>
+                <td className="py-3 font-mono-num">4.8 ★</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div className="lg:col-span-5 rounded-[20px] bd-card p-5 sm:p-6 space-y-4">
-          <div>
-            <h3 className="font-display text-lg font-extrabold">
-              Settings · {managedBranch.name}
-            </h3>
-            <p className="text-xs bd-text-muted">Applies to this branch only</p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display text-lg font-extrabold">
+                Settings · {managedBranch.shortName}
+              </h3>
+              <p className="text-xs bd-text-muted">Applies to this branch only</p>
+            </div>
+            <a
+              href={getGoogleMapsDirectionsUrl(
+                managedBranch.lat,
+                managedBranch.lng,
+                managedBranch.address
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-bold text-amber-500 hover:underline shrink-0"
+            >
+              <span>Directions</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
 
           <div className="space-y-3 text-sm">
@@ -1768,47 +1911,120 @@ export const AdminBranchesView: React.FC = () => {
         </div>
       </div>
 
-      {/* Bottom Row: Opening Hours + Delivery Zones */}
+      {/* Bottom Row: Opening & PH Holiday Hours + Delivery Zones */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div className="rounded-[20px] bd-card p-5 sm:p-6 space-y-3.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-lg font-extrabold">Opening hours</h3>
-              <p className="text-xs bd-text-muted">{managedBranch.name}</p>
+              <h3 className="font-display text-lg font-extrabold">
+                {showHolidays ? `PH Holidays (${clock.phtYear})` : 'Opening hours'}
+              </h3>
+              <p className="text-xs bd-text-muted">
+                {showHolidays
+                  ? 'Synced from Nager.Date Public Holiday API'
+                  : `${managedBranch.name} · ${clock.formattedShortTime} PHT`}
+              </p>
             </div>
-            <span className="px-3 py-1 rounded-full text-xs bd-pill">Holiday hours</span>
+            <button
+              type="button"
+              onClick={() => setShowHolidays((v) => !v)}
+              className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
+                showHolidays ? 'bd-pill-active' : 'bd-pill'
+              }`}
+            >
+              {showHolidays ? 'Regular hours' : 'Holiday hours'}
+            </button>
           </div>
 
-          <div className="space-y-2.5 text-sm">
-            {[
-              { day: 'Monday – Thursday', hrs: '7:00 AM – 10:00 PM', open: true },
-              { day: 'Friday', hrs: '7:00 AM – 11:00 PM', open: true },
-              { day: 'Saturday', hrs: '8:00 AM – 11:00 PM', open: true },
-              { day: 'Sunday', hrs: '9:00 AM – 9:00 PM', open: true },
-            ].map((d) => (
-              <div key={d.day} className="flex items-center justify-between">
-                <span>
-                  <strong>{d.day}</strong> · <span className="bd-text-muted">{d.hrs}</span>
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-emerald">
-                  Open
-                </span>
-              </div>
-            ))}
-          </div>
+          {showHolidays ? (
+            <div className="space-y-2 text-xs sm:text-sm max-h-48 overflow-y-auto pr-1">
+              {holidays.slice(0, 8).map((h) => (
+                <div
+                  key={`${h.date}-${h.name}`}
+                  className="flex items-center justify-between gap-2 py-1 border-b bd-divider last:border-0"
+                >
+                  <div>
+                    <p className="font-bold">{h.localName}</p>
+                    <p className="text-xs bd-text-muted">{h.date}</p>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bd-badge-amber shrink-0">
+                    Holiday schedule
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2.5 text-sm">
+              {[
+                {
+                  day: 'Monday – Thursday',
+                  hrs:
+                    managedBranch.status === 'Always open'
+                      ? 'Open 24 Hours'
+                      : managedBranch.hours,
+                },
+                {
+                  day: 'Friday',
+                  hrs:
+                    managedBranch.status === 'Always open'
+                      ? 'Open 24 Hours'
+                      : '9:00 AM – 11:00 PM',
+                },
+                {
+                  day: 'Saturday',
+                  hrs:
+                    managedBranch.status === 'Always open'
+                      ? 'Open 24 Hours'
+                      : '9:00 AM – 11:00 PM',
+                },
+                {
+                  day: 'Sunday',
+                  hrs:
+                    managedBranch.status === 'Always open'
+                      ? 'Open 24 Hours'
+                      : '10:00 AM – 10:00 PM',
+                },
+              ].map((d) => (
+                <div key={d.day} className="flex items-center justify-between">
+                  <span>
+                    <strong>{d.day}</strong> · <span className="bd-text-muted">{d.hrs}</span>
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${statusBadgeClass(
+                      managedBranch.status
+                    )}`}
+                  >
+                    {managedBranch.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="rounded-[20px] bd-card p-5 sm:p-6 space-y-3.5">
           <div>
             <h3 className="font-display text-lg font-extrabold">Delivery zones</h3>
-            <p className="text-xs bd-text-muted">Fees and estimated time</p>
+            <p className="text-xs bd-text-muted">Fees and estimated time across Laguna &amp; Taguig</p>
           </div>
 
           <div className="space-y-2.5 text-sm">
             {[
-              { name: 'Zone 1 · Teachers Village', sub: '0–2 km · about 15 min', fee: 35 },
-              { name: 'Zone 2 · Diliman, Sikatuna', sub: '2–4 km · about 25 min', fee: 45 },
-              { name: 'Zone 3 · Kamuning, Scout Area', sub: '4–5 km · about 35 min', fee: 65 },
+              {
+                name: 'Zone 1 · San Lorenzo & Malitlit, Santa Rosa',
+                sub: '0–3 km · about 15 min',
+                fee: 35,
+              },
+              {
+                name: 'Zone 2 · Katapatan & Brgy. Uno, Cabuyao',
+                sub: '2–5 km · about 25 min',
+                fee: 45,
+              },
+              {
+                name: 'Zone 3 · Calzada Tipas & Vista Mall, Taguig',
+                sub: '3–6 km · about 35 min',
+                fee: 65,
+              },
             ].map((z) => (
               <div
                 key={z.name}

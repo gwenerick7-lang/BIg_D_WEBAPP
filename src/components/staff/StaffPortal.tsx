@@ -1,18 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
   ListChecks,
   LogOut,
   Plus,
   ShieldCheck,
+  Sparkles,
   ToggleLeft,
   User,
   X,
 } from 'lucide-react';
 import { CATEGORIES } from '../../data/menuData';
+import {
+  PublicHoliday,
+  buildGoogleCalendarUrl,
+  fetchPhilippineHolidays,
+  useLiveClock,
+} from '../../services/publicApis';
 import { FulfillmentType, Order, StaffScreen } from '../../types/menu';
 import { useStore } from '../../context/StoreContext';
 import { BrandLogo } from '../shared/BrandLogo';
@@ -47,10 +56,12 @@ export const StaffPortal: React.FC = () => {
     updateOrderStatus,
     createWalkInOrder,
     flagOrderToAdmin,
+    staffClockInTime,
     setPortal,
     logoutToAuth,
     pushToast,
   } = useStore();
+  const clock = useLiveClock();
 
   const [typeFilter, setTypeFilter] = useState<'all' | 'delivery' | 'pickup'>('all');
   const [mobileStatusTab, setMobileStatusTab] = useState<'pending' | 'preparing' | 'ready'>('preparing');
@@ -64,9 +75,87 @@ export const StaffPortal: React.FC = () => {
   const [flagOrderId, setFlagOrderId] = useState('BD-2041');
   const [flagReason, setFlagReason] = useState('Customer requested drink change / refund review');
 
-  const [leaveFiledDay14, setLeaveFiledDay14] = useState(true);
+  // Dynamic Calendar State synced with Asia/Manila Clock + Nager.Date PH Holidays API
+  const [viewYear, setViewYear] = useState<number>(() => clock.phtYear);
+  const [viewMonth, setViewMonth] = useState<number>(() => clock.phtMonth);
+  const [selectedDay, setSelectedDay] = useState<number>(() => clock.phtDay);
+  const [phHolidays, setPhHolidays] = useState<PublicHoliday[]>([]);
+  const [emergencyDates, setEmergencyDates] = useState<string[]>(() => {
+    const m = String(clock.phtMonth + 1).padStart(2, '0');
+    return [`${clock.phtYear}-${m}-14`];
+  });
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveReason, setLeaveReason] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchPhilippineHolidays(viewYear).then((list) => {
+      if (active) setPhHolidays(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [viewYear]);
+
+  const calendarStats = useMemo(() => {
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const firstWeekday = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun
+    const monthLabel = new Intl.DateTimeFormat('en-US', {
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(viewYear, viewMonth, 1));
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const monthPrefix = `${viewYear}-${pad(viewMonth + 1)}`;
+    const holidayMap = new Map<number, PublicHoliday>();
+    phHolidays.forEach((h) => {
+      if (h.date.startsWith(monthPrefix)) {
+        const d = parseInt(h.date.slice(8, 10), 10);
+        if (!Number.isNaN(d)) holidayMap.set(d, h);
+      }
+    });
+
+    let workingCount = 0;
+    let absentCount = 0;
+    let emergencyCount = 0;
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const weekday = new Date(viewYear, viewMonth, d).getDay();
+      const iso = `${monthPrefix}-${pad(d)}`;
+      if (weekday === 0) continue; // Sunday off
+      if (emergencyDates.includes(iso)) {
+        emergencyCount++;
+      } else if (d === 6) {
+        absentCount++;
+      } else {
+        workingCount++;
+      }
+    }
+
+    return {
+      daysInMonth,
+      firstWeekday,
+      monthLabel,
+      monthPrefix,
+      holidayMap,
+      workingCount,
+      absentCount,
+      emergencyCount,
+    };
+  }, [viewYear, viewMonth, phHolidays, emergencyDates]);
+
+  const stepCalendarMonth = (delta: number) => {
+    const next = new Date(viewYear, viewMonth + delta, 1);
+    setViewYear(next.getFullYear());
+    setViewMonth(next.getMonth());
+    setSelectedDay(1);
+  };
+
+  const jumpToToday = () => {
+    setViewYear(clock.phtYear);
+    setViewMonth(clock.phtMonth);
+    setSelectedDay(clock.phtDay);
+  };
 
   // Live shift clock ticker on My Account (`04:12:08`)
   const [shiftSeconds, setShiftSeconds] = useState(4 * 3600 + 12 * 60 + 8);
@@ -286,7 +375,16 @@ export const StaffPortal: React.FC = () => {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div
+              title={`Synced via ${clock.syncedSource}`}
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bd-card text-xs font-mono-num"
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-bold">{clock.formattedTime}</span>
+              <span className="bd-text-muted">PHT</span>
+            </div>
+
             <span className="hidden lg:inline text-xs bd-text-muted">
               Shift 7:00 AM to 3:00 PM
             </span>
@@ -646,13 +744,13 @@ export const StaffPortal: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => toggleItemSoldOut(item.id)}
-                              className={`w-12 h-6.5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                              className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
                                 !isOff ? 'bg-emerald-600' : 'bg-zinc-600/50'
                               }`}
                             >
                               <span
-                                className={`block w-5.5 h-5.5 rounded-full bg-white transition-transform ${
-                                  !isOff ? 'translate-x-5.5' : 'translate-x-0'
+                                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                                  !isOff ? 'translate-x-5' : 'translate-x-0'
                                 }`}
                               />
                             </button>
@@ -676,7 +774,7 @@ export const StaffPortal: React.FC = () => {
         )}
 
         {/* ================================================================ */}
-        {/* S2 / S2m: SCHEDULE CALENDAR                                      */}
+        {/* S2 / S2m: LIVE SCHEDULE CALENDAR + PH HOLIDAYS API + G-CALENDAR  */}
         {/* ================================================================ */}
         {staffScreen === 'schedule' && (
           <div className="space-y-6">
@@ -684,11 +782,11 @@ export const StaffPortal: React.FC = () => {
               <div>
                 <h1 className="font-display text-3xl sm:text-4xl font-black">Schedule</h1>
                 <p className="text-sm bd-text-muted mt-1">
-                  Your shifts for the month · {activeBranch.name} · Full time
+                  Your shifts for the month · {activeBranch.name} · Full time · Synced PH Calendar
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setLeaveModalOpen(true)}
@@ -697,17 +795,31 @@ export const StaffPortal: React.FC = () => {
                   File emergency leave
                 </button>
 
-                <div className="flex items-center gap-2 bd-card rounded-full px-2 py-1">
+                <button
+                  type="button"
+                  onClick={jumpToToday}
+                  className="px-3.5 py-2 rounded-full bd-pill text-xs font-bold text-amber-500 cursor-pointer"
+                >
+                  Today
+                </button>
+
+                <div className="flex items-center gap-1.5 bd-card rounded-full px-2 py-1">
                   <button
                     type="button"
-                    className="w-8 h-8 rounded-full flex items-center justify-center bd-text-muted cursor-pointer"
+                    onClick={() => stepCalendarMonth(-1)}
+                    aria-label="Previous month"
+                    className="w-8 h-8 rounded-full flex items-center justify-center bd-text-muted hover:text-amber-500 cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="px-2 font-display font-bold text-sm">October 2026</span>
+                  <span className="px-2 font-display font-bold text-sm min-w-[132px] text-center">
+                    {calendarStats.monthLabel}
+                  </span>
                   <button
                     type="button"
-                    className="w-8 h-8 rounded-full flex items-center justify-center bd-text-muted cursor-pointer"
+                    onClick={() => stepCalendarMonth(1)}
+                    aria-label="Next month"
+                    className="w-8 h-8 rounded-full flex items-center justify-center bd-text-muted hover:text-amber-500 cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -716,7 +828,7 @@ export const StaffPortal: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Calendar Grid (~72%) */}
+              {/* Interactive Dynamic Calendar Grid (~72%) */}
               <div className="lg:col-span-8 rounded-[22px] bd-card p-4 sm:p-6 space-y-3">
                 <div className="grid grid-cols-7 text-center text-[11px] font-bold uppercase bd-text-muted pb-1">
                   {['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map((d) => (
@@ -727,127 +839,220 @@ export const StaffPortal: React.FC = () => {
                   ))}
                 </div>
 
-                {/* Oct 2026 starts Thursday (4 empty leading cells) */}
                 <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
-                  {[null, null, null, null, ...Array.from({ length: 31 }, (_, i) => i + 1)].map(
-                    (day, idx) => {
-                      if (!day) {
-                        return <div key={`empty-${idx}`} className="h-12 sm:h-20" />;
-                      }
-                      const isSun = [4, 11, 18, 25].includes(day);
-                      const isAbsent = day === 6;
-                      const isEmergency = day === 14 && leaveFiledDay14;
-                      const isToday = day === 7;
-
-                      return (
-                        <div
-                          key={day}
-                          className={`h-13 sm:h-21 rounded-xl p-1.5 sm:p-2.5 flex flex-col justify-between border ${
-                            isToday
-                              ? 'bd-card !border-2 !border-amber-400'
-                              : isSun
-                              ? 'bd-inset opacity-75'
-                              : 'bd-card'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono-num text-xs sm:text-sm font-bold">
-                              {day}
-                            </span>
-                            {isToday && (
-                              <span className="hidden sm:inline text-[10px] font-bold text-emerald-500">
-                                Today
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Desktop Pill vs Mobile Dot */}
-                          {isSun ? (
-                            <span className="hidden sm:inline text-[11px] bd-text-muted">
-                              Day off
-                            </span>
-                          ) : isAbsent ? (
-                            <>
-                              <span className="sm:hidden w-2 h-2 rounded-full bg-rose-500 mx-auto" />
-                              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bd-badge-rose w-fit">
-                                ● Absent
-                              </span>
-                            </>
-                          ) : isEmergency ? (
-                            <>
-                              <span className="sm:hidden w-2 h-2 rounded-full bg-amber-400 mx-auto" />
-                              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bd-badge-amber w-fit">
-                                ● Emergency
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="sm:hidden w-2 h-2 rounded-full bg-emerald-500 mx-auto" />
-                              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bd-badge-emerald w-fit">
-                                ● Working
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      );
+                  {[
+                    ...Array.from({ length: calendarStats.firstWeekday }, () => null),
+                    ...Array.from({ length: calendarStats.daysInMonth }, (_, i) => i + 1),
+                  ].map((day, idx) => {
+                    if (!day) {
+                      return <div key={`empty-${idx}`} className="h-13 sm:h-22" />;
                     }
-                  )}
+                    const dateObj = new Date(viewYear, viewMonth, day);
+                    const isSun = dateObj.getDay() === 0;
+                    const isoDate = `${calendarStats.monthPrefix}-${String(day).padStart(2, '0')}`;
+                    const isEmergency = emergencyDates.includes(isoDate);
+                    const isAbsent = !isSun && !isEmergency && day === 6;
+                    const isToday =
+                      viewYear === clock.phtYear &&
+                      viewMonth === clock.phtMonth &&
+                      day === clock.phtDay;
+                    const isSelected = day === selectedDay;
+                    const holiday = calendarStats.holidayMap.get(day);
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => setSelectedDay(day)}
+                        className={`h-14 sm:h-22 rounded-xl p-1.5 sm:p-2.5 flex flex-col justify-between text-left border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bd-card !border-2 !border-amber-400 shadow-md'
+                            : isToday
+                            ? 'bd-card !border-[1.5px] !border-emerald-500'
+                            : isSun
+                            ? 'bd-inset opacity-75'
+                            : 'bd-card hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className="w-full flex items-center justify-between gap-1">
+                          <span className="font-mono-num text-xs sm:text-sm font-bold">
+                            {day}
+                          </span>
+                          {isToday ? (
+                            <span className="hidden sm:inline text-[10px] font-bold text-emerald-500">
+                              Today
+                            </span>
+                          ) : holiday ? (
+                            <span
+                              title={holiday.name}
+                              className="w-2 h-2 rounded-full bg-amber-400 shrink-0"
+                            />
+                          ) : null}
+                        </div>
+
+                        {holiday && (
+                          <p className="hidden md:block text-[9px] font-bold text-amber-500 truncate w-full">
+                            {holiday.localName}
+                          </p>
+                        )}
+
+                        {isSun ? (
+                          <span className="hidden sm:inline text-[11px] bd-text-muted">
+                            Day off
+                          </span>
+                        ) : isAbsent ? (
+                          <>
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-rose-500 mx-auto" />
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bd-badge-rose w-fit">
+                              ● Absent
+                            </span>
+                          </>
+                        ) : isEmergency ? (
+                          <>
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-amber-400 mx-auto" />
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bd-badge-amber w-fit">
+                              ● Emergency
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-emerald-500 mx-auto" />
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bd-badge-emerald w-fit">
+                              ● Working
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Mobile Legend Pills (`S2m`) */}
                 <div className="sm:hidden flex flex-wrap gap-2 pt-2">
                   <span className="px-3 py-1 rounded-full text-xs font-bold bd-badge-emerald">
-                    ● Working · 25
+                    ● Working · {calendarStats.workingCount}
                   </span>
                   <span className="px-3 py-1 rounded-full text-xs font-bold bd-badge-rose">
-                    ● Absent · 1
+                    ● Absent · {calendarStats.absentCount}
                   </span>
                   <span className="px-3 py-1 rounded-full text-xs font-bold bd-badge-amber">
-                    ● Emergency leave · {leaveFiledDay14 ? 1 : 0}
+                    ● Emergency · {calendarStats.emergencyCount}
                   </span>
                 </div>
               </div>
 
-              {/* Right Sidebar Cards (~28%) */}
+              {/* Right Sidebar Cards (~28%): Selected Day + Google Calendar + PH Holidays */}
               <div className="lg:col-span-4 space-y-4">
-                <div className="rounded-[20px] bd-card p-5 space-y-2.5">
-                  <p className="text-[11px] font-bold uppercase tracking-widest bd-text-muted">
-                    TODAY · WED, 7 OCT
-                  </p>
-                  <p className="font-display text-2xl font-black">7:00 AM – 3:00 PM</p>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="px-2.5 py-0.5 rounded-full font-bold bd-badge-emerald">
-                      ● Working
-                    </span>
-                    <span className="bd-text-muted">{activeBranch.name}</span>
-                  </div>
-                </div>
+                {(() => {
+                  const selDate = new Date(viewYear, viewMonth, selectedDay);
+                  const isSun = selDate.getDay() === 0;
+                  const selIso = `${calendarStats.monthPrefix}-${String(selectedDay).padStart(
+                    2,
+                    '0'
+                  )}`;
+                  const isEmg = emergencyDates.includes(selIso);
+                  const selHoliday = calendarStats.holidayMap.get(selectedDay);
+                  const selHeading = new Intl.DateTimeFormat('en-US', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                    .format(selDate)
+                    .toUpperCase();
 
-                <div className="hidden sm:block rounded-[20px] bd-card p-5 space-y-3">
-                  <h3 className="font-display font-extrabold text-base">Legend</h3>
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex items-center gap-3">
-                      <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 shrink-0" />
-                      <div>
-                        <p className="font-bold">Working</p>
-                        <p className="bd-text-muted">Scheduled shift</p>
+                  const gcalUrl = buildGoogleCalendarUrl({
+                    title: `Big D. Shift (${activeBranch.shortName})`,
+                    year: viewYear,
+                    monthIndex: viewMonth,
+                    day: selectedDay,
+                    startHour: 7,
+                    endHour: 15,
+                    location: `${activeBranch.name}, ${activeBranch.address}`,
+                    details: `Barista & Kitchen Shift at ${activeBranch.name}. Shift hours: 7:00 AM – 3:00 PM PHT.`,
+                  });
+
+                  return (
+                    <div className="rounded-[20px] bd-card p-5 space-y-3">
+                      <p className="text-[11px] font-bold uppercase tracking-widest bd-text-muted">
+                        SELECTED · {selHeading}
+                      </p>
+                      <p className="font-display text-2xl font-black">
+                        {isSun ? 'Scheduled Day Off' : isEmg ? 'Emergency Leave' : '7:00 AM – 3:00 PM'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-bold ${
+                            isSun
+                              ? 'bd-inset'
+                              : isEmg
+                              ? 'bd-badge-amber'
+                              : 'bd-badge-emerald'
+                          }`}
+                        >
+                          {isSun ? 'Day off' : isEmg ? '● Emergency' : '● Working'}
+                        </span>
+                        <span className="bd-text-muted">{activeBranch.shortName}</span>
                       </div>
+
+                      {selHoliday && (
+                        <div className="rounded-xl p-2.5 bd-badge-amber text-xs flex items-center gap-2">
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            <strong>PH Holiday:</strong> {selHoliday.name} ({selHoliday.localName})
+                          </span>
+                        </div>
+                      )}
+
+                      {!isSun && !isEmg && (
+                        <a
+                          href={gcalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full py-2.5 px-4 rounded-full bd-btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                          <span>Add Shift to Google Calendar</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="w-3.5 h-3.5 rounded-full bg-rose-500 shrink-0" />
-                      <div>
-                        <p className="font-bold">Absent</p>
-                        <p className="bd-text-muted">Missed shift</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="w-3.5 h-3.5 rounded-full bg-amber-400 shrink-0" />
-                      <div>
-                        <p className="font-bold">Emergency leave</p>
-                        <p className="bd-text-muted">Approved emergency leave</p>
-                      </div>
-                    </div>
+                  );
+                })()}
+
+                {/* Official Philippine Public Holidays Card (from date.nager.at API) */}
+                <div className="rounded-[20px] bd-card p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display font-extrabold text-base">
+                      PH Public Holidays ({viewYear})
+                    </h3>
+                    <span className="text-[10px] font-mono-num bd-text-muted">Nager.Date API</span>
                   </div>
+
+                  {calendarStats.holidayMap.size === 0 ? (
+                    <p className="text-xs bd-text-muted">
+                      No statutory Philippine public holidays in {calendarStats.monthLabel}.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 text-xs">
+                      {Array.from(calendarStats.holidayMap.entries()).map(([d, h]) => (
+                        <button
+                          key={h.date}
+                          type="button"
+                          onClick={() => setSelectedDay(d)}
+                          className="w-full text-left rounded-xl bd-inset p-2.5 flex items-center justify-between gap-2 hover:border-amber-400/50 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold truncate">{h.name}</p>
+                            <p className="bd-text-muted truncate">{h.localName}</p>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full font-mono-num font-bold bd-badge-amber shrink-0">
+                            Day {d}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="hidden sm:block rounded-[20px] bd-card p-5 space-y-3">
@@ -856,19 +1061,19 @@ export const StaffPortal: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <span className="bd-text-muted">Working days</span>
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-emerald">
-                        25
+                        {calendarStats.workingCount}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="bd-text-muted">Absent</span>
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-rose">
-                        1
+                        {calendarStats.absentCount}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="bd-text-muted">Emergency leave</span>
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-amber">
-                        {leaveFiledDay14 ? 1 : 0}
+                        {calendarStats.emergencyCount}
                       </span>
                     </div>
                   </div>
@@ -894,7 +1099,8 @@ export const StaffPortal: React.FC = () => {
             <div>
               <h1 className="font-display text-3xl sm:text-4xl font-black">My account</h1>
               <p className="text-sm bd-text-muted mt-1">
-                Your profile, status and time tracking · Wed, 7 Oct 2026
+                Your profile, status and time tracking · {clock.formattedShortDate} ·{' '}
+                {clock.formattedTime} PHT
               </p>
             </div>
 
@@ -939,7 +1145,7 @@ export const StaffPortal: React.FC = () => {
                   </div>
                   <div>
                     <p className="text-xs bd-text-muted">Lives in</p>
-                    <p className="font-semibold">Teachers Village, Quezon City</p>
+                    <p className="font-semibold">Brgy. Malitlit, Santa Rosa, Laguna</p>
                   </div>
                 </div>
 
@@ -961,9 +1167,11 @@ export const StaffPortal: React.FC = () => {
                     <p className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
                       CLOCKED IN
                     </p>
-                    <p className="font-display text-4xl font-black text-white mt-1">6:56 AM</p>
+                    <p className="font-display text-4xl font-black text-white mt-1">
+                      {staffClockInTime}
+                    </p>
                     <p className="text-xs text-zinc-300 mt-1">
-                      Wed, 7 Oct · {activeBranch.name}
+                      {clock.formattedShortDate} · {activeBranch.name}
                     </p>
                   </div>
 
@@ -1297,12 +1505,18 @@ export const StaffPortal: React.FC = () => {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              setLeaveFiledDay14(true);
+              const targetIso = `${calendarStats.monthPrefix}-${String(selectedDay).padStart(
+                2,
+                '0'
+              )}`;
+              setEmergencyDates((prev) =>
+                prev.includes(targetIso) ? prev : [...prev, targetIso]
+              );
               setLeaveReason('');
               setLeaveModalOpen(false);
               pushToast({
-                title: 'Emergency Leave Request Sent',
-                subtitle: 'Sent to HR & Branch Manager for approval.',
+                title: `Emergency Leave Logged (${targetIso})`,
+                subtitle: 'Added to Schedule & sent to HR and Branch Manager.',
                 tone: 'amber',
               });
             }}

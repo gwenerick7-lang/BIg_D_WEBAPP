@@ -1,4 +1,5 @@
 export type ThemeMode = 'dark' | 'light';
+export type ProductViewMode = 'image' | '3d';
 
 export type PortalRole = 'auth' | 'customer' | 'staff' | 'admin';
 
@@ -31,6 +32,7 @@ export type AdminScreen =
   | 'attendance'
   | 'selfie-review'
   | 'points'
+  | 'apriori'
   | 'customers'
   | 'reports'
   | 'audit'
@@ -45,7 +47,10 @@ export type CategoryId =
   | 'fruit-tea-soda'
   | 'milk-based'
   | 'coffee-extraction'
+  | 'sea-salt-series'
   | 'blended'
+  | 'pastries'
+  | 'pasta'
   | 'snacks'
   | 'rice-meals'
   | 'extras';
@@ -86,7 +91,20 @@ export type VisualStyle = {
   secondary: string;
   foam?: string;
   hasPearls?: boolean;
-  kind: 'milktea' | 'fruittea' | 'coffee-iced' | 'coffee-hot' | 'frappe' | 'fries' | 'snack' | 'ricemeal' | 'extra';
+  imageUrl?: string;
+  modelUrl?: string;
+  kind:
+    | 'milktea'
+    | 'fruittea'
+    | 'coffee-iced'
+    | 'coffee-hot'
+    | 'frappe'
+    | 'pastry'
+    | 'pasta'
+    | 'fries'
+    | 'snack'
+    | 'ricemeal'
+    | 'extra';
 };
 
 export interface MenuItem {
@@ -156,6 +174,11 @@ export interface Order {
   subtotal: number;
   deliveryFee: number;
   pointsDiscount?: number;
+  earnedBasePoints?: number;
+  earnedBonusPoints?: number;
+  matchedRuleId?: number;
+  matchedRuleSummary?: string;
+  oilCapMultiplierApplied?: number;
   total: number;
   status: OrderStatus;
   assignedStaff?: string;
@@ -171,10 +194,16 @@ export interface Order {
 export interface BranchInfo {
   id: string;
   name: string;
+  shortName: string;
+  shopType: string;
+  socialProof: string;
   address: string;
   hours: string;
+  lat: number;
+  lng: number;
+  distanceMi: number;
   distanceKm: number;
-  status: 'Open' | 'Open · Busy' | 'Closed';
+  status: 'Open' | 'Always open' | 'Opening Soon' | 'Closed now';
   issueBadge?: string;
   managerName: string;
   managerInitials: string;
@@ -196,8 +225,6 @@ export interface BranchInfo {
   prepTarget: string;
   radiusKm: number;
   deliveryFee: number;
-  mapX: number; // percentage on stylized map
-  mapY: number;
 }
 
 export interface RewardItem {
@@ -220,6 +247,8 @@ export interface PointsActivity {
   when: string;
   actor: string;
   category: 'earned' | 'redeemed' | 'adjustment' | 'expired';
+  ruleId?: number | null;
+  transactionType?: 'base_earn' | 'apriori_bundle_bonus' | 'redemption' | 'manual_adjustment';
 }
 
 export interface StaffMember {

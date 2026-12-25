@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ChefHat,
+  Clock,
   Coffee,
   LayoutGrid,
   ListOrdered,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AdminScreen } from '../../types/menu';
 import { useStore } from '../../context/StoreContext';
+import { useLiveClock } from '../../services/publicApis';
 import { BrandLogo } from '../shared/BrandLogo';
 import { FloatingControls } from '../shared/FloatingControls';
 import {
@@ -29,6 +31,7 @@ import {
   AdminSelfieReviewView,
   AdminStaffRolesView,
 } from './AdminPeopleInsights';
+import { AdminAprioriView } from './AdminAprioriView';
 
 const SEARCH_PLACEHOLDERS: Record<AdminScreen, string> = {
   dashboard: 'Search orders, staff, items',
@@ -39,6 +42,7 @@ const SEARCH_PLACEHOLDERS: Record<AdminScreen, string> = {
   attendance: 'Search staff, branches, selfies',
   'selfie-review': 'Search staff, branches, selfies',
   points: 'Search members, rewards, ledger',
+  apriori: 'Search SKU, bundle item, or rule #ID',
   customers: 'Search customers by name, email, phone',
   reports: 'Search reports, items, branches',
   audit: 'Search by actor, action, order or item',
@@ -52,12 +56,15 @@ export const AdminShell: React.FC = () => {
     orders,
     attendanceRecords,
     staffMembers,
+    activeMiningRun,
+    latestOilTick,
     setPortal,
     logoutToAuth,
     pushToast,
   } = useStore();
 
   const [globalSearch, setGlobalSearch] = useState('');
+  const clock = useLiveClock();
 
   const flaggedAttendanceCount = attendanceRecords.filter(
     (r) => r.result !== 'Verified'
@@ -102,6 +109,11 @@ export const AdminShell: React.FC = () => {
     {
       heading: 'INSIGHTS',
       items: [
+        {
+          id: 'apriori',
+          label: 'Apriori & rules',
+          badge: activeMiningRun.newRulesCount,
+        },
         { id: 'reports', label: 'Reports' },
         { id: 'audit', label: 'Audit log' },
       ],
@@ -114,6 +126,7 @@ export const AdminShell: React.FC = () => {
     'attendance',
     'selfie-review',
     'points',
+    'apriori',
     'customers',
     'reports',
     'audit',
@@ -133,7 +146,7 @@ export const AdminShell: React.FC = () => {
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400 text-zinc-950">
                 ADMIN
               </span>
-              <span className="text-xs text-zinc-400">All branches</span>
+              <span className="text-xs text-zinc-400">All 4 branches</span>
             </div>
           </div>
 
@@ -268,6 +281,32 @@ export const AdminShell: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              onClick={() => navigate('apriori')}
+              title="Macro Oil Guardrail & Apriori Bonus Cap"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-mono-num font-bold cursor-pointer ${
+                latestOilTick.bonusCapMultiplier < 1 ? 'bd-badge-amber' : 'bd-badge-emerald'
+              }`}
+            >
+              <span>Oil ${latestOilTick.priceValue.toFixed(2)}</span>
+              <span>
+                {latestOilTick.pctChange24h >= 0
+                  ? `+${latestOilTick.pctChange24h.toFixed(1)}% ▲`
+                  : `${latestOilTick.pctChange24h.toFixed(1)}% ▼`}
+              </span>
+              <span className="opacity-80">
+                · {Math.round(latestOilTick.bonusCapMultiplier * 100)}% Cap
+              </span>
+            </button>
+            <div
+              title={`Synced via ${clock.syncedSource}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bd-card text-xs font-mono-num"
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-bold">{clock.formattedTime}</span>
+              <span className="bd-text-muted">PHT</span>
+            </div>
+            <button
+              type="button"
               className="px-4 py-2 rounded-full bd-btn-secondary text-xs font-semibold cursor-pointer"
             >
               Today ▾
@@ -306,6 +345,7 @@ export const AdminShell: React.FC = () => {
           {adminScreen === 'attendance' && <AdminAttendanceView searchQuery={globalSearch} />}
           {adminScreen === 'selfie-review' && <AdminSelfieReviewView />}
           {adminScreen === 'points' && <AdminPointsView searchQuery={globalSearch} />}
+          {adminScreen === 'apriori' && <AdminAprioriView searchQuery={globalSearch} />}
           {adminScreen === 'customers' && <AdminCustomersView searchQuery={globalSearch} />}
           {adminScreen === 'reports' && <AdminReportsView />}
           {adminScreen === 'audit' && <AdminAuditLogView searchQuery={globalSearch} />}
@@ -341,7 +381,7 @@ export const AdminShell: React.FC = () => {
               <div className="relative">
                 <Icon className="w-5 h-5" />
                 {tab.badge && tab.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-tight">
+                  <span className="absolute -top-1.5 -right-2.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-none">
                     {tab.badge}
                   </span>
                 )}

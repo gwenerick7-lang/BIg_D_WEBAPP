@@ -123,6 +123,16 @@ html.light .bd-input {
   border-color: #f5a623;
 }
 
+html.dark select option {
+  background-color: #141418;
+  color: #f5f5f7;
+}
+
+html.light select option {
+  background-color: #ffffff;
+  color: #111115;
+}
+
 .bd-hero {
   background-color: var(--bd-hero-bg);
   border: 1px solid var(--bd-border);

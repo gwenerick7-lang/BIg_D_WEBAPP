@@ -16,12 +16,35 @@ import {
   PaymentMethod,
   PointsActivity,
   PortalRole,
+  ProductViewMode,
   RewardItem,
   StaffMember,
   StaffScreen,
   ThemeMode,
 } from '../types/menu';
 import { MENU_ITEMS } from '../data/menuData';
+import {
+  AssociationRule,
+  CartLoyaltyEvaluation,
+  DailyAprioriMetric,
+  LoyaltyTransaction,
+  MiningRun,
+  OilPriceTick,
+} from '../types/apriori';
+import {
+  INITIAL_ASSOCIATION_RULES,
+  INITIAL_DAILY_APRIORI_METRICS,
+  INITIAL_LOYALTY_TRANSACTIONS,
+  INITIAL_MINING_RUNS,
+  INITIAL_OIL_PRICE_TICKS,
+} from '../data/aprioriData';
+import {
+  DEFAULT_GLOBAL_MAX_BONUS_CAP,
+  deriveOilGuardrail,
+  evaluateCartLoyalty,
+  formatRuleLabel,
+  runAsyncAprioriBatchJob,
+} from '../services/loyaltyRuleService';
 import {
   INITIAL_ATTENDANCE,
   INITIAL_AUDIT_LOGS,
@@ -33,18 +56,32 @@ import {
   INITIAL_REWARDS,
   INITIAL_STAFF,
 } from '../data/hubData';
+import {
+  LiveWeather,
+  computeDistanceKm,
+  fetchBranchWeather,
+  formatManilaTime,
+  kmToMiles,
+} from '../services/publicApis';
 
 const STORAGE_KEYS = {
-  THEME: 'big_d_theme_v2',
-  PORTAL: 'big_d_portal_v2',
-  CART: 'big_d_cart_v2',
-  ORDERS: 'big_d_orders_v2',
-  SOLD_OUT_ITEMS: 'big_d_sold_out_items_v2',
-  SOLD_OUT_ADDONS: 'big_d_sold_out_addons_v2',
-  POINTS: 'big_d_points_v2',
+  THEME: 'big_d_theme_v3',
+  PORTAL: 'big_d_portal_v3',
+  CART: 'big_d_cart_v3',
+  ORDERS: 'big_d_orders_v3',
+  SOLD_OUT_ITEMS: 'big_d_sold_out_items_v3',
+  SOLD_OUT_ADDONS: 'big_d_sold_out_addons_v3',
+  POINTS: 'big_d_points_v3',
+  POINTS_LEDGER: 'big_d_points_ledger_v3',
+  MINING_RUNS: 'big_d_mining_runs_v1',
+  ASSOC_RULES: 'big_d_assoc_rules_v1',
+  APRIORI_METRICS: 'big_d_apriori_metrics_v1',
+  OIL_TICKS: 'big_d_oil_ticks_v1',
+  LOYALTY_TX: 'big_d_loyalty_tx_v1',
+  GLOBAL_BONUS_CAP: 'big_d_global_bonus_cap_v1',
 };
 
-const SYNC_CHANNEL = 'big_d_realtime_sync_v2';
+const SYNC_CHANNEL = 'big_d_realtime_sync_v3';
 
 export interface ToastMessage {
   id: string;
@@ -82,7 +119,14 @@ const DEFAULT_CART: CartItem[] = [
     menuItemId: 'ce-caramel-macchiato',
     name: 'Caramel Macchiato',
     category: 'coffee-extraction',
-    selectedSize: { id: 'iced-22', label: 'Iced 22 oz', sublabel: 'Daks Iced', oz: 22, temp: 'Iced', price: 150 },
+    selectedSize: {
+      id: 'iced-22',
+      label: 'Iced 22 oz',
+      sublabel: 'Daks Iced',
+      oz: 22,
+      temp: 'Iced',
+      price: 150,
+    },
     sugarLevel: '75%',
     iceLevel: 'Normal Ice',
     addOns: [],
@@ -94,6 +138,9 @@ const DEFAULT_CART: CartItem[] = [
 interface StoreContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
+  productViewMode: ProductViewMode;
+  setProductViewMode: (mode: ProductViewMode) => void;
+  toggleProductViewMode: () => void;
   portal: PortalRole;
   setPortal: (role: PortalRole) => void;
   authDefaultRole: 'customer' | 'staff' | 'admin';
@@ -111,6 +158,12 @@ interface StoreContextValue {
   openProductDetail: (item: MenuItem) => void;
   selectedBranchId: string;
   setSelectedBranchId: (id: string) => void;
+
+  // Geolocation & Live Open-Meteo Weather for Selected Branch
+  userCoords: { lat: number; lng: number } | null;
+  locatingUser: boolean;
+  requestUserLocation: () => void;
+  branchWeather: LiveWeather | null;
 
   menuBoardsOpen: boolean;
   setMenuBoardsOpen: (open: boolean) => void;
@@ -130,7 +183,13 @@ interface StoreContextValue {
   branches: BranchInfo[];
   toggleBranchField: (
     branchId: string,
-    field: 'acceptingOrders' | 'acceptDelivery' | 'acceptPickup' | 'autoAccept' | 'pauseOrders' | 'showInLocator'
+    field:
+      | 'acceptingOrders'
+      | 'acceptDelivery'
+      | 'acceptPickup'
+      | 'autoAccept'
+      | 'pauseOrders'
+      | 'showInLocator'
   ) => void;
   updateBranchTargets: (branchId: string, prepTarget: string, radiusKm: number) => void;
 
@@ -139,8 +198,37 @@ interface StoreContextValue {
   addReward: (title: string, pointsCost: number) => void;
   customerPoints: number;
   pointsLedger: PointsActivity[];
+  loyaltyTransactions: LoyaltyTransaction[];
   redeemReward: (reward: RewardItem) => void;
   adjustMemberPoints: (memberName: string, delta: number, reason: string) => void;
+
+  // Apriori Precomputed Rules, Daily Snapshots & Oil Guardrail State
+  miningRuns: MiningRun[];
+  activeMiningRun: MiningRun;
+  associationRules: AssociationRule[];
+  activeAssociationRules: AssociationRule[];
+  dailyAprioriMetrics: DailyAprioriMetric[];
+  oilPriceTicks: OilPriceTick[];
+  latestOilTick: OilPriceTick;
+  globalMaxBonusCap: number;
+  isBatchMining: boolean;
+  evaluateCurrentCart: (orderTotalOverride?: number) => CartLoyaltyEvaluation;
+  quickAddProductToCart: (menuItemId: string) => void;
+  triggerDailyAprioriMining: (opts?: {
+    minSupport?: number;
+    minConfidence?: number;
+    minLift?: number;
+  }) => Promise<void>;
+  overrideAssociationRule: (
+    ruleId: number,
+    patch: { bonusPoints?: number; multiplier?: number; isActive?: boolean }
+  ) => void;
+  updateGlobalMaxBonusCap: (newCap: number) => void;
+  recordOilMarketScenario: (params: {
+    priceValue: number;
+    pctChange24h: number;
+    localDieselPhpPerLiter: number;
+  }) => void;
 
   customerProfile: {
     name: string;
@@ -149,20 +237,32 @@ interface StoreContextValue {
     phone: string;
     address: string;
   };
-  updateCustomerProfile: (patch: Partial<{ name: string; email: string; phone: string; address: string }>) => void;
+  updateCustomerProfile: (
+    patch: Partial<{ name: string; email: string; phone: string; address: string }>
+  ) => void;
 
   customers: CustomerRecord[];
   toggleCustomerFlag: (customerId: string) => void;
 
   staffMembers: StaffMember[];
-  inviteStaffMember: (name: string, email: string, branch: string, roleGroup: StaffMember['roleGroup']) => void;
+  inviteStaffMember: (
+    name: string,
+    email: string,
+    branch: string,
+    roleGroup: StaffMember['roleGroup']
+  ) => void;
   approvePendingStaff: (staffId: string) => void;
 
   attendanceRecords: AttendanceRecord[];
   selectedSelfieId: string;
   setSelectedSelfieId: (id: string) => void;
-  resolveSelfieReview: (id: string, result: AttendanceRecord['result'], reason: string) => void;
+  resolveSelfieReview: (
+    id: string,
+    result: AttendanceRecord['result'],
+    reason: string
+  ) => void;
   recordStaffClockIn: (method: 'password' | 'qr') => void;
+  staffClockInTime: string;
 
   auditLogs: AuditEvent[];
   addAuditEvent: (entry: Omit<AuditEvent, 'id' | 'time'>) => void;
@@ -182,7 +282,11 @@ interface StoreContextValue {
   clearCart: () => void;
 
   placeOrder: (details: PlaceOrderInput) => Order;
-  createWalkInOrder: (customerName: string, menuItemId: string, fulfillmentType: FulfillmentType) => Order;
+  createWalkInOrder: (
+    customerName: string,
+    menuItemId: string,
+    fulfillmentType: FulfillmentType
+  ) => Order;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   flagOrderToAdmin: (orderId: string, reason: string) => void;
   resolveRefundRequest: (orderId: string, approve: boolean) => void;
@@ -210,17 +314,29 @@ function safeLoad<T>(key: string, fallback: T): T {
 }
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setTheme] = useState<ThemeMode>(() => safeLoad<ThemeMode>(STORAGE_KEYS.THEME, 'dark'));
-  const [portal, setPortalState] = useState<PortalRole>(() => safeLoad<PortalRole>(STORAGE_KEYS.PORTAL, 'customer'));
-  const [authDefaultRole, setAuthDefaultRole] = useState<'customer' | 'staff' | 'admin'>('customer');
+  const [theme, setTheme] = useState<ThemeMode>(() =>
+    safeLoad<ThemeMode>(STORAGE_KEYS.THEME, 'dark')
+  );
+  const [productViewMode, setProductViewMode] = useState<ProductViewMode>('image');
+  const [portal, setPortalState] = useState<PortalRole>(() =>
+    safeLoad<PortalRole>(STORAGE_KEYS.PORTAL, 'customer')
+  );
+  const [authDefaultRole, setAuthDefaultRole] = useState<'customer' | 'staff' | 'admin'>(
+    'customer'
+  );
 
   const [customerScreen, setCustomerScreen] = useState<CustomerScreen>('home');
   const [staffScreen, setStaffScreen] = useState<StaffScreen>('orders');
   const [adminScreen, setAdminScreen] = useState<AdminScreen>('dashboard');
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>(MENU_ITEMS);
-  const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(MENU_ITEMS[22]); // Okinawa Deluxe default
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('maginhawa');
+  const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(MENU_ITEMS[22]);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('santarosa');
+
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locatingUser, setLocatingUser] = useState(false);
+  const [branchWeather, setBranchWeather] = useState<LiveWeather | null>(null);
+  const [staffClockInTime, setStaffClockInTime] = useState<string>('6:56 AM');
 
   const [menuBoardsOpen, setMenuBoardsOpen] = useState(false);
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(false);
@@ -230,25 +346,53 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [branches, setBranches] = useState<BranchInfo[]>(INITIAL_BRANCHES);
   const [rewards, setRewards] = useState<RewardItem[]>(INITIAL_REWARDS);
-  const [customerPoints, setCustomerPoints] = useState<number>(() => safeLoad(STORAGE_KEYS.POINTS, 1240));
-  const [pointsLedger, setPointsLedger] = useState<PointsActivity[]>(INITIAL_POINTS_LEDGER);
+  const [customerPoints, setCustomerPoints] = useState<number>(() =>
+    safeLoad(STORAGE_KEYS.POINTS, 1240)
+  );
+  const [pointsLedger, setPointsLedger] = useState<PointsActivity[]>(() =>
+    safeLoad(STORAGE_KEYS.POINTS_LEDGER, INITIAL_POINTS_LEDGER)
+  );
+  const [loyaltyTransactions, setLoyaltyTransactions] = useState<LoyaltyTransaction[]>(() =>
+    safeLoad(STORAGE_KEYS.LOYALTY_TX, INITIAL_LOYALTY_TRANSACTIONS)
+  );
+  const [miningRuns, setMiningRuns] = useState<MiningRun[]>(() =>
+    safeLoad(STORAGE_KEYS.MINING_RUNS, INITIAL_MINING_RUNS)
+  );
+  const [associationRules, setAssociationRules] = useState<AssociationRule[]>(() =>
+    safeLoad(STORAGE_KEYS.ASSOC_RULES, INITIAL_ASSOCIATION_RULES)
+  );
+  const [dailyAprioriMetrics, setDailyAprioriMetrics] = useState<DailyAprioriMetric[]>(() =>
+    safeLoad(STORAGE_KEYS.APRIORI_METRICS, INITIAL_DAILY_APRIORI_METRICS)
+  );
+  const [oilPriceTicks, setOilPriceTicks] = useState<OilPriceTick[]>(() =>
+    safeLoad(STORAGE_KEYS.OIL_TICKS, INITIAL_OIL_PRICE_TICKS)
+  );
+  const [globalMaxBonusCap, setGlobalMaxBonusCap] = useState<number>(() =>
+    safeLoad(STORAGE_KEYS.GLOBAL_BONUS_CAP, DEFAULT_GLOBAL_MAX_BONUS_CAP)
+  );
+  const [isBatchMining, setIsBatchMining] = useState<boolean>(false);
 
   const [customerProfile, setCustomerProfile] = useState({
     name: 'Ana Reyes',
     initials: 'AR',
     email: 'customer@bigdhub.cafe',
     phone: '0917 000 0000',
-    address: '45 Sample St., Project 4, Quezon City',
+    address: 'Phase 2, San Lorenzo South, Brgy. Malitlit, Santa Rosa, Laguna',
   });
 
   const [customers, setCustomers] = useState<CustomerRecord[]>(INITIAL_CUSTOMERS);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>(INITIAL_STAFF);
-  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(INITIAL_ATTENDANCE);
+  const [attendanceRecords, setAttendanceRecords] =
+    useState<AttendanceRecord[]>(INITIAL_ATTENDANCE);
   const [selectedSelfieId, setSelectedSelfieId] = useState<string>('att-1');
   const [auditLogs, setAuditLogs] = useState<AuditEvent[]>(INITIAL_AUDIT_LOGS);
 
-  const [cart, setCart] = useState<CartItem[]>(() => safeLoad(STORAGE_KEYS.CART, DEFAULT_CART));
-  const [orders, setOrders] = useState<Order[]>(() => safeLoad(STORAGE_KEYS.ORDERS, INITIAL_PORTAL_ORDERS));
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    safeLoad(STORAGE_KEYS.CART, DEFAULT_CART)
+  );
+  const [orders, setOrders] = useState<Order[]>(() =>
+    safeLoad(STORAGE_KEYS.ORDERS, INITIAL_PORTAL_ORDERS)
+  );
   const [trackedOrderId, setTrackedOrderId] = useState<string>('BD-2041');
   const [soldOutItemIds, setSoldOutItemIds] = useState<string[]>(() =>
     safeLoad(STORAGE_KEYS.SOLD_OUT_ITEMS, ['ce-hazelnut-charcoal'])
@@ -257,9 +401,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     safeLoad(STORAGE_KEYS.SOLD_OUT_ADDONS, [])
   );
   const [branchSoldOutMap, setBranchSoldOutMap] = useState<Record<string, string[]>>({
-    maginhawa: ['ce-hazelnut-charcoal'],
-    katipunan: ['fts-chia-passion'],
-    morato: ['rm-pork-chop'],
+    santarosa: ['ce-hazelnut-charcoal'],
+    katapatan: ['fts-chia-passion'],
+    unocabuyao: [],
+    taguig: ['rm-pork-chop'],
   });
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -274,6 +419,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const toggleProductViewMode = useCallback(() => {
+    setProductViewMode((prev) => (prev === 'image' ? '3d' : 'image'));
   }, []);
 
   const setPortal = useCallback((role: PortalRole) => {
@@ -304,13 +453,80 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  // Fetch live Open-Meteo weather whenever selected branch changes
+  useEffect(() => {
+    let active = true;
+    const branch = branches.find((b) => b.id === selectedBranchId) || branches[0];
+    if (!branch) return;
+    fetchBranchWeather(branch.lat, branch.lng).then((w) => {
+      if (active && w) setBranchWeather(w);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedBranchId, branches]);
+
+  // Browser Geolocation API -> Live Distance to all 4 Real Big D. Branches
+  const requestUserLocation = useCallback(() => {
+    if (!('geolocation' in navigator)) {
+      pushToast({
+        title: 'Geolocation unavailable',
+        subtitle: 'Your browser does not support GPS geolocation.',
+        tone: 'rose',
+      });
+      return;
+    }
+
+    setLocatingUser(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        setUserCoords({ lat: latitude, lng: longitude });
+
+        let nearestId = 'santarosa';
+        let minKm = Infinity;
+
+        setBranches((prev) => {
+          const updated = prev.map((b) => {
+            const km = computeDistanceKm(latitude, longitude, b.lat, b.lng);
+            const mi = kmToMiles(km);
+            if (km < minKm) {
+              minKm = km;
+              nearestId = b.id;
+            }
+            return { ...b, distanceKm: km, distanceMi: mi };
+          });
+          return updated;
+        });
+
+        setSelectedBranchId(nearestId);
+        setLocatingUser(false);
+        const found = INITIAL_BRANCHES.find((b) => b.id === nearestId);
+        pushToast({
+          title: `Nearest Hub: ${found?.shortName || 'Santa Rosa'}`,
+          subtitle: `${kmToMiles(minKm)} mi (${minKm} km) from your live GPS location`,
+          tone: 'emerald',
+        });
+      },
+      () => {
+        setLocatingUser(false);
+        pushToast({
+          title: 'Location permission declined',
+          subtitle: 'Showing default Laguna / Metro Manila hub distances.',
+          tone: 'amber',
+        });
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }, [pushToast]);
+
   const broadcastSync = useCallback(() => {
     try {
       const bc = new BroadcastChannel(SYNC_CHANNEL);
       bc.postMessage({ type: 'SYNC', timestamp: Date.now() });
       bc.close();
     } catch {
-      // Ignore if BroadcastChannel unavailable
+      // Ignore
     }
   }, []);
 
@@ -334,7 +550,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem(STORAGE_KEYS.POINTS, JSON.stringify(customerPoints));
   }, [customerPoints]);
 
-  // Live prep timer countdown tick every second for active Staff / Admin queues
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.POINTS_LEDGER, JSON.stringify(pointsLedger));
+  }, [pointsLedger]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.LOYALTY_TX, JSON.stringify(loyaltyTransactions));
+  }, [loyaltyTransactions]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.MINING_RUNS, JSON.stringify(miningRuns));
+  }, [miningRuns]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.ASSOC_RULES, JSON.stringify(associationRules));
+  }, [associationRules]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.APRIORI_METRICS, JSON.stringify(dailyAprioriMetrics));
+  }, [dailyAprioriMetrics]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.OIL_TICKS, JSON.stringify(oilPriceTicks));
+  }, [oilPriceTicks]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.GLOBAL_BONUS_CAP, JSON.stringify(globalMaxBonusCap));
+  }, [globalMaxBonusCap]);
+
+  // Live prep timer countdown tick every second
   useEffect(() => {
     const interval = setInterval(() => {
       setOrders((prev) =>
@@ -355,12 +599,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setOrders(safeLoad(STORAGE_KEYS.ORDERS, INITIAL_PORTAL_ORDERS));
       setSoldOutItemIds(safeLoad(STORAGE_KEYS.SOLD_OUT_ITEMS, ['ce-hazelnut-charcoal']));
       setSoldOutAddOnIds(safeLoad(STORAGE_KEYS.SOLD_OUT_ADDONS, []));
+      setMiningRuns(safeLoad(STORAGE_KEYS.MINING_RUNS, INITIAL_MINING_RUNS));
+      setAssociationRules(safeLoad(STORAGE_KEYS.ASSOC_RULES, INITIAL_ASSOCIATION_RULES));
+      setDailyAprioriMetrics(
+        safeLoad(STORAGE_KEYS.APRIORI_METRICS, INITIAL_DAILY_APRIORI_METRICS)
+      );
+      setOilPriceTicks(safeLoad(STORAGE_KEYS.OIL_TICKS, INITIAL_OIL_PRICE_TICKS));
+      setLoyaltyTransactions(
+        safeLoad(STORAGE_KEYS.LOYALTY_TX, INITIAL_LOYALTY_TRANSACTIONS)
+      );
+      setPointsLedger(safeLoad(STORAGE_KEYS.POINTS_LEDGER, INITIAL_POINTS_LEDGER));
+      setCustomerPoints(safeLoad(STORAGE_KEYS.POINTS, 1240));
+      setGlobalMaxBonusCap(
+        safeLoad(STORAGE_KEYS.GLOBAL_BONUS_CAP, DEFAULT_GLOBAL_MAX_BONUS_CAP)
+      );
     };
     const onStorage = (e: StorageEvent) => {
       if (
         e.key === STORAGE_KEYS.ORDERS ||
         e.key === STORAGE_KEYS.SOLD_OUT_ITEMS ||
-        e.key === STORAGE_KEYS.SOLD_OUT_ADDONS
+        e.key === STORAGE_KEYS.SOLD_OUT_ADDONS ||
+        e.key === STORAGE_KEYS.ASSOC_RULES ||
+        e.key === STORAGE_KEYS.OIL_TICKS ||
+        e.key === STORAGE_KEYS.MINING_RUNS ||
+        e.key === STORAGE_KEYS.LOYALTY_TX ||
+        e.key === STORAGE_KEYS.POINTS
       ) {
         reloadShared();
       }
@@ -380,7 +643,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const addAuditEvent = useCallback((entry: Omit<AuditEvent, 'id' | 'time'>) => {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const time = formatManilaTime(new Date(), false);
     setAuditLogs((prev) => [{ ...entry, id: `aud-${Date.now()}`, time }, ...prev]);
   }, []);
 
@@ -460,10 +723,74 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCart([]);
   }, []);
 
+  const activeMiningRun =
+    miningRuns.length > 0
+      ? miningRuns.reduce((latest, r) => (r.runId > latest.runId ? r : latest), miningRuns[0])
+      : INITIAL_MINING_RUNS[INITIAL_MINING_RUNS.length - 1];
+
+  const activeAssociationRules = associationRules.filter(
+    (r) => r.runId === activeMiningRun.runId
+  );
+
+  const latestOilTick =
+    oilPriceTicks.length > 0
+      ? oilPriceTicks[oilPriceTicks.length - 1]
+      : INITIAL_OIL_PRICE_TICKS[INITIAL_OIL_PRICE_TICKS.length - 1];
+
+  const evaluateCurrentCart = useCallback(
+    (orderTotalOverride?: number): CartLoyaltyEvaluation => {
+      const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+      const effectiveOrderTotal =
+        typeof orderTotalOverride === 'number' ? Math.max(0, orderTotalOverride) : subtotal;
+      return evaluateCartLoyalty({
+        cart,
+        orderTotal: effectiveOrderTotal,
+        activeRules: activeAssociationRules,
+        latestOilTick,
+        soldOutItemIds,
+        globalMaxBonusCap,
+      });
+    },
+    [cart, activeAssociationRules, latestOilTick, soldOutItemIds, globalMaxBonusCap]
+  );
+
+  const quickAddProductToCart = useCallback(
+    (menuItemId: string) => {
+      const found = menuItems.find((m) => m.id === menuItemId);
+      if (!found || soldOutItemIds.includes(found.id)) return;
+      const defaultSize = found.sizes[0];
+      const isDrink =
+        found.category !== 'snacks' &&
+        found.category !== 'rice-meals' &&
+        found.category !== 'extras';
+      addToCart({
+        menuItemId: found.id,
+        name: found.name,
+        category: found.category,
+        selectedSize: defaultSize,
+        drinkBase: found.customizationType === 'fruit-tea-soda' ? 'Fruit Tea' : undefined,
+        sugarLevel: isDrink ? '100%' : undefined,
+        iceLevel:
+          isDrink &&
+          found.customizationType !== 'blended' &&
+          defaultSize.temp !== 'Hot'
+            ? 'Normal Ice'
+            : undefined,
+        fryFlavor: found.customizationType === 'fries' ? 'Sour Cream' : undefined,
+        sauceChoice: found.customizationType === 'sauce-extra' ? 'Garlic Mayo' : undefined,
+        addOns: [],
+        quantity: 1,
+        unitPrice: defaultSize.price,
+      });
+    },
+    [menuItems, soldOutItemIds, addToCart]
+  );
+
   const placeOrder = useCallback(
     (details: PlaceOrderInput): Order => {
       const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-      const branch = branches.find((b) => b.id === (details.branchId || selectedBranchId)) || branches[0];
+      const branch =
+        branches.find((b) => b.id === (details.branchId || selectedBranchId)) || branches[0];
       const deliveryFee = details.fulfillmentType === 'delivery' ? branch.deliveryFee : 0;
       const pointsDiscount = details.usePointsDiscount && customerPoints >= 300 ? 30 : 0;
       const total = Math.max(0, subtotal + deliveryFee - pointsDiscount);
@@ -471,8 +798,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const nextNum = maxNum + 1;
       const now = new Date().toISOString();
 
-      const earnedPoints = Math.floor(total / 10);
-      const netPointsDelta = earnedPoints - (pointsDiscount > 0 ? 300 : 0);
+      // Precomputed active rule lookup (O(R) in-memory — zero synchronous Apriori mining!)
+      const loyaltyEval = evaluateCartLoyalty({
+        cart,
+        orderTotal: total,
+        activeRules: activeAssociationRules,
+        latestOilTick,
+        soldOutItemIds,
+        globalMaxBonusCap,
+      });
+
+      const earnedBasePoints = loyaltyEval.basePoints;
+      const earnedBonusPoints = loyaltyEval.cappedDynamicBonus;
+      const totalEarnedPoints = loyaltyEval.finalLoyaltyAward;
+      const redeemedPoints = pointsDiscount > 0 ? 300 : 0;
+      const netPointsDelta = totalEarnedPoints - redeemedPoints;
+      const matchedRuleSummary = loyaltyEval.matchedRule
+        ? formatRuleLabel(loyaltyEval.matchedRule, menuItems)
+        : undefined;
 
       const createdOrder: Order = {
         id: `BD-${nextNum}`,
@@ -481,7 +824,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         customerInitials: customerProfile.initials,
         customerPhone: details.customerPhone.trim() || customerProfile.phone,
         branchId: branch.id,
-        branchName: branch.name,
+        branchName: branch.shortName,
         fulfillmentType: details.fulfillmentType,
         tableNumber: details.tableNumber,
         deliveryAddress: details.deliveryAddress,
@@ -493,6 +836,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         subtotal,
         deliveryFee,
         pointsDiscount,
+        earnedBasePoints,
+        earnedBonusPoints,
+        matchedRuleId: loyaltyEval.matchedRule?.ruleId,
+        matchedRuleSummary,
+        oilCapMultiplierApplied: loyaltyEval.oilCapMultiplier,
         total,
         status: 'pending',
         assignedStaff: 'Rica S.',
@@ -509,38 +857,145 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setTrackedOrderId(createdOrder.id);
       setCart([]);
 
-      if (netPointsDelta !== 0) {
-        setCustomerPoints((p) => {
-          const nextBal = Math.max(0, p + netPointsDelta);
-          setPointsLedger((ledger) => [
-            {
-              id: `pl-${Date.now()}`,
-              memberName: createdOrder.customerName,
-              memberInitials: customerProfile.initials,
-              event: `Order ${createdOrder.id} · Today`,
-              pointsDelta: netPointsDelta,
-              balanceAfter: nextBal,
-              branch: branch.name,
-              when: 'Just now',
-              actor: 'System',
-              category: netPointsDelta >= 0 ? 'earned' : 'redeemed',
-            },
-            ...ledger,
-          ]);
-          return nextBal;
+      const whenStr = formatManilaTime(new Date(), false);
+      const runningStart = customerPoints;
+      let runningBal = runningStart;
+
+      const newLedgerEntries: PointsActivity[] = [];
+      const newTxEntries: LoyaltyTransaction[] = [];
+
+      if (redeemedPoints > 0) {
+        runningBal = Math.max(0, runningBal - redeemedPoints);
+        newLedgerEntries.push({
+          id: `pl-red-${Date.now()}`,
+          memberName: createdOrder.customerName,
+          memberInitials: customerProfile.initials,
+          event: `Checkout discount · ${createdOrder.id}`,
+          pointsDelta: -redeemedPoints,
+          balanceAfter: runningBal,
+          branch: branch.shortName,
+          when: whenStr,
+          actor: 'Checkout',
+          category: 'redeemed',
+          ruleId: null,
+          transactionType: 'redemption',
         });
+        newTxEntries.push({
+          transactionId: `ltx-red-${Date.now()}`,
+          userId: 'cust-1',
+          memberName: createdOrder.customerName,
+          orderId: createdOrder.id,
+          ruleId: null,
+          pointsDelta: -redeemedPoints,
+          balanceAfter: runningBal,
+          transactionType: 'redemption',
+          notes: `Redeemed 300 pts for ₱30 off on ${createdOrder.id}`,
+          branch: branch.shortName,
+          createdAt: `Today · ${whenStr}`,
+        });
+      }
+
+      if (earnedBasePoints > 0) {
+        runningBal += earnedBasePoints;
+        newLedgerEntries.push({
+          id: `pl-base-${Date.now()}`,
+          memberName: createdOrder.customerName,
+          memberInitials: customerProfile.initials,
+          event: `Order ${createdOrder.id} · Base earn`,
+          pointsDelta: earnedBasePoints,
+          balanceAfter: runningBal,
+          branch: branch.shortName,
+          when: whenStr,
+          actor: 'System',
+          category: 'earned',
+          ruleId: null,
+          transactionType: 'base_earn',
+        });
+        newTxEntries.push({
+          transactionId: `ltx-base-${Date.now()}`,
+          userId: 'cust-1',
+          memberName: createdOrder.customerName,
+          orderId: createdOrder.id,
+          ruleId: null,
+          pointsDelta: earnedBasePoints,
+          balanceAfter: runningBal,
+          transactionType: 'base_earn',
+          notes: `Base earn on ${createdOrder.id} (₱${total} × 0.10)`,
+          branch: branch.shortName,
+          createdAt: `Today · ${whenStr}`,
+        });
+      }
+
+      if (loyaltyEval.matchedRule && earnedBonusPoints > 0) {
+        runningBal += earnedBonusPoints;
+        const capNote =
+          loyaltyEval.oilCapMultiplier < 1
+            ? `, Oil cap ${Math.round(loyaltyEval.oilCapMultiplier * 100)}%`
+            : '';
+        const ruleNote = `Matched Rule #${loyaltyEval.matchedRule.ruleId}: ${matchedRuleSummary} (+${earnedBonusPoints} pts${capNote})`;
+
+        newLedgerEntries.push({
+          id: `pl-apr-${Date.now()}`,
+          memberName: createdOrder.customerName,
+          memberInitials: customerProfile.initials,
+          event: `Apriori Bundle #${loyaltyEval.matchedRule.ruleId} · ${createdOrder.id}`,
+          pointsDelta: earnedBonusPoints,
+          balanceAfter: runningBal,
+          branch: branch.shortName,
+          when: whenStr,
+          actor: 'Apriori Engine',
+          category: 'earned',
+          ruleId: loyaltyEval.matchedRule.ruleId,
+          transactionType: 'apriori_bundle_bonus',
+        });
+        newTxEntries.push({
+          transactionId: `ltx-apr-${Date.now()}`,
+          userId: 'cust-1',
+          memberName: createdOrder.customerName,
+          orderId: createdOrder.id,
+          ruleId: loyaltyEval.matchedRule.ruleId,
+          pointsDelta: earnedBonusPoints,
+          balanceAfter: runningBal,
+          transactionType: 'apriori_bundle_bonus',
+          notes: ruleNote,
+          branch: branch.shortName,
+          createdAt: `Today · ${whenStr}`,
+        });
+      }
+
+      if (netPointsDelta !== 0 || newLedgerEntries.length > 0) {
+        setCustomerPoints(runningBal);
+        setPointsLedger((prev) => [...newLedgerEntries.reverse(), ...prev]);
+        setLoyaltyTransactions((prev) => [...newTxEntries.reverse(), ...prev]);
       }
 
       setTimeout(broadcastSync, 20);
       pushToast({
         title: `Order ${createdOrder.id} Placed!`,
-        subtitle: `₱${createdOrder.total} · +${earnedPoints} Big D. Points earned`,
+        subtitle:
+          earnedBonusPoints > 0
+            ? `${branch.shortName} · ₱${createdOrder.total} · +${earnedBasePoints} base +${earnedBonusPoints} bundle pts`
+            : `${branch.shortName} · ₱${createdOrder.total} · +${totalEarnedPoints} Big D. Points`,
         tone: 'emerald',
       });
 
       return createdOrder;
     },
-    [cart, branches, selectedBranchId, customerPoints, orders, customerProfile, broadcastSync, pushToast]
+    [
+      cart,
+      branches,
+      selectedBranchId,
+      customerPoints,
+      orders,
+      customerProfile,
+      activeAssociationRules,
+      latestOilTick,
+      soldOutItemIds,
+      globalMaxBonusCap,
+      menuItems,
+      broadcastSync,
+      pushToast,
+    ]
   );
 
   const createWalkInOrder = useCallback(
@@ -559,7 +1014,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         customerInitials: (customerName.trim().slice(0, 2) || 'WG').toUpperCase(),
         customerPhone: '—',
         branchId: branch.id,
-        branchName: branch.name,
+        branchName: branch.shortName,
         fulfillmentType,
         paymentMethod: 'cash',
         items: [
@@ -594,7 +1049,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Staff',
         action: 'Created walk-in order',
         target: `${order.id} · ${found.name}`,
-        branch: branch.name,
+        branch: branch.shortName,
         device: 'Counter tablet',
         severity: 'Info',
         category: 'Orders',
@@ -632,7 +1087,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return {
             ...o,
             status,
-            prepSecondsLeft: status === 'preparing' ? o.prepSecondsLeft ?? 480 : o.prepSecondsLeft,
+            prepSecondsLeft:
+              status === 'preparing' ? o.prepSecondsLeft ?? 480 : o.prepSecondsLeft,
             prepSummary,
             updatedAt: now,
           };
@@ -645,7 +1101,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: portal === 'admin' ? 'Owner · Admin' : 'Staff',
         action: 'Updated order status',
         target: `${orderId} → ${status}`,
-        branch: 'Maginhawa Hub',
+        branch: 'Santa Rosa',
         device: 'Tablet',
         severity: status === 'cancelled' ? 'Warning' : 'Info',
         category: 'Orders',
@@ -679,7 +1135,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Staff',
         action: 'Flagged order to admin',
         target: `${orderId} · ${reason}`,
-        branch: 'Maginhawa Hub',
+        branch: 'Santa Rosa',
         device: 'Counter tablet',
         severity: 'Warning',
         category: 'Refunds',
@@ -713,7 +1169,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Owner · Admin',
         action: approve ? 'Approved refund' : 'Declined refund',
         target: orderId,
-        branch: 'Katipunan Hub',
+        branch: 'Katapatan',
         device: 'Chrome · Desktop',
         severity: 'Warning',
         category: 'Refunds',
@@ -753,7 +1209,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Owner · Admin',
         action: 'Changed price',
         target: `${itemName || itemId} ₱${oldPrice} → ₱${newPrice}`,
-        branch: 'All branches',
+        branch: 'All 4 branches',
         device: 'Chrome · Desktop',
         severity: 'Warning',
         category: 'Menu & prices',
@@ -762,7 +1218,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       pushToast({
         title: `Saved Price Update`,
-        subtitle: `Live across all 3 Big D. branches.`,
+        subtitle: `Live across all 4 Big D. branches.`,
         tone: 'emerald',
       });
     },
@@ -778,7 +1234,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Owner · Admin',
         action: 'Added menu item',
         target: `${item.name} (₱${item.sizes[0]?.price ?? 0})`,
-        branch: 'All branches',
+        branch: 'All 4 branches',
         device: 'Chrome · Desktop',
         severity: 'Info',
         category: 'Menu & prices',
@@ -795,10 +1251,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const toggleBranchField = useCallback(
     (
       branchId: string,
-      field: 'acceptingOrders' | 'acceptDelivery' | 'acceptPickup' | 'autoAccept' | 'pauseOrders' | 'showInLocator'
+      field:
+        | 'acceptingOrders'
+        | 'acceptDelivery'
+        | 'acceptPickup'
+        | 'autoAccept'
+        | 'pauseOrders'
+        | 'showInLocator'
     ) => {
       setBranches((prev) =>
-        prev.map((b) => (b.id === branchId ? { ...b, [field]: !b[field] } : b))
+        prev.map((b) => {
+          if (b.id !== branchId) return b;
+          const nextVal = !b[field];
+          let nextStatus = b.status;
+          if (field === 'acceptingOrders') {
+            nextStatus = nextVal ? (b.id === 'katapatan' ? 'Always open' : 'Open') : 'Closed now';
+          }
+          return { ...b, [field]: nextVal, status: nextStatus };
+        })
       );
       pushToast({
         title: 'Branch Setting Updated',
@@ -836,7 +1306,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           title,
           pointsCost,
           redeemedMonth: 0,
-          branchesLabel: 'All 3',
+          branchesLabel: 'All 4',
           active: true,
         },
       ]);
@@ -869,8 +1339,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             event: `Reward: ${reward.title}`,
             pointsDelta: -reward.pointsCost,
             balanceAfter: next,
-            branch: 'Maginhawa Hub',
-            when: 'Just now',
+            branch: 'Santa Rosa',
+            when: formatManilaTime(new Date(), false),
             actor: 'Customer App',
             category: 'redeemed',
           },
@@ -915,8 +1385,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           event: `Manual adjustment · ${reason}`,
           pointsDelta: delta,
           balanceAfter: nextBal,
-          branch: 'Maginhawa Hub',
-          when: 'Just now',
+          branch: 'Santa Rosa',
+          when: formatManilaTime(new Date(), false),
           actor: 'Lia M.',
           category: 'adjustment',
         },
@@ -928,7 +1398,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Owner · Admin',
         action: 'Adjusted points',
         target: `${memberName} ${delta >= 0 ? `+${delta}` : delta} pts · ${reason}`,
-        branch: 'All branches',
+        branch: 'All 4 branches',
         device: 'Chrome · Desktop',
         severity: 'Warning',
         category: 'Big D. Points',
@@ -977,7 +1447,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const inviteStaffMember = useCallback(
-    (name: string, email: string, branch: string, roleGroup: StaffMember['roleGroup']) => {
+    (
+      name: string,
+      email: string,
+      branch: string,
+      roleGroup: StaffMember['roleGroup']
+    ) => {
       const initials = name
         .split(' ')
         .map((n) => n[0])
@@ -1033,7 +1508,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setStaffMembers((prev) =>
         prev.map((s) =>
           s.id === staffId
-            ? { ...s, role: s.role === 'Needs a role' ? 'Cashier' : s.role, status: 'On shift', shiftToday: '7:00 AM – 3:00 PM' }
+            ? {
+                ...s,
+                role: s.role === 'Needs a role' ? 'Cashier' : s.role,
+                status: 'On shift',
+                shiftToday: '7:00 AM – 3:00 PM',
+              }
             : s
         )
       );
@@ -1061,7 +1541,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         actorRole: 'Owner · Admin',
         action: `Selfie review: ${result}`,
         target: `${targetStaff} · ${reason || 'Reviewed by Admin'}`,
-        branch: 'Maginhawa Hub',
+        branch: 'Santa Rosa',
         device: 'Chrome · Desktop',
         severity: result === 'Mismatch' ? 'High' : 'Warning',
         category: 'Staff & roles',
@@ -1077,14 +1557,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const recordStaffClockIn = useCallback(
     (method: 'password' | 'qr') => {
-      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const nowTime = formatManilaTime(new Date(), false);
+      setStaffClockInTime(nowTime);
       addAuditEvent({
         actorName: 'Rico Santos',
         actorInitials: 'RS',
         actorRole: 'Barista & Kitchen',
         action: method === 'qr' ? 'Clocked in via QR + Selfie' : 'Signed in via Password',
-        target: `Maginhawa Hub · ${nowTime}`,
-        branch: 'Maginhawa Hub',
+        target: `Santa Rosa · ${nowTime}`,
+        branch: 'Santa Rosa',
         device: 'Counter tablet',
         severity: 'Info',
         category: 'Staff & roles',
@@ -1097,8 +1578,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (menuItemId: string) => {
       setSoldOutItemIds((prev) => {
         const exists = prev.includes(menuItemId);
-        const next = exists ? prev.filter((id) => id !== menuItemId) : [...prev, menuItemId];
-        return next;
+        return exists ? prev.filter((id) => id !== menuItemId) : [...prev, menuItemId];
       });
       setTimeout(broadcastSync, 20);
     },
@@ -1130,31 +1610,242 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const markAllAvailable = useCallback(() => {
     setSoldOutItemIds([]);
     setSoldOutAddOnIds([]);
-    setBranchSoldOutMap({ maginhawa: [], katipunan: [], morato: [] });
+    setBranchSoldOutMap({ santarosa: [], katapatan: [], unocabuyao: [], taguig: [] });
     setTimeout(broadcastSync, 20);
     pushToast({
       title: 'All Menu Items & Add-Ons Restocked',
-      subtitle: 'Everything is now marked available across Big D. hubs.',
+      subtitle: 'Everything is now marked available across all 4 Big D. hubs.',
       tone: 'emerald',
     });
   }, [broadcastSync, pushToast]);
+
+  const triggerDailyAprioriMining = useCallback(
+    async (opts?: { minSupport?: number; minConfidence?: number; minLift?: number }) => {
+      if (isBatchMining) return;
+      setIsBatchMining(true);
+      try {
+        const prevRun = activeMiningRun;
+        const prevRules = associationRules.filter((r) => r.runId === prevRun.runId);
+        const nextRunId = prevRun.runId + 1;
+        const maxRuleId = associationRules.reduce((m, r) => Math.max(m, r.ruleId), 500);
+
+        // Advance calendar date by 1 day from latest run so daily diff & trend chart grow cleanly
+        const baseDate = new Date(`${prevRun.runDate}T00:00:00Z`);
+        baseDate.setUTCDate(baseDate.getUTCDate() + 1);
+        const runDate = baseDate.toISOString().slice(0, 10);
+
+        const { newRun, minedRules, dailyMetric } = await runAsyncAprioriBatchJob({
+          orders,
+          previousRun: prevRun,
+          previousRules: prevRules,
+          nextRunId,
+          nextRuleStartId: maxRuleId + 1,
+          runDate,
+          minSupport: opts?.minSupport ?? prevRun.minSupport,
+          minConfidence: opts?.minConfidence ?? prevRun.minConfidence,
+          minLift: opts?.minLift ?? prevRun.minLift,
+        });
+
+        setMiningRuns((prev) => [...prev, newRun]);
+        setAssociationRules((prev) => [...prev, ...minedRules]);
+        setDailyAprioriMetrics((prev) => [...prev, dailyMetric]);
+
+        addAuditEvent({
+          actorName: 'Apriori Batch Worker',
+          actorInitials: 'AB',
+          actorRole: 'Automated Job',
+          action: 'Completed daily Apriori snapshot',
+          target: `Run #${newRun.runId} (${runDate}) · +${newRun.newRulesCount} new · ${newRun.modifiedRulesCount} mod · -${newRun.droppedRulesCount} dropped`,
+          branch: 'All 4 branches',
+          device: 'Async Batch Worker',
+          severity: 'Info',
+          category: 'Big D. Points',
+          diffBefore: `Run #${prevRun.runId} (${prevRun.runDate})`,
+          diffAfter: `Run #${newRun.runId} (${dailyMetric.activeRulesCount} active rules, avg lift ${dailyMetric.avgLift.toFixed(2)})`,
+        });
+
+        setTimeout(broadcastSync, 20);
+        pushToast({
+          title: `Daily Apriori Snapshot #${newRun.runId} Ready`,
+          subtitle: `Scanned ${newRun.totalTransactionsScanned} baskets · ${dailyMetric.activeRulesCount} active rules synced`,
+          tone: 'emerald',
+        });
+      } finally {
+        setIsBatchMining(false);
+      }
+    },
+    [
+      isBatchMining,
+      activeMiningRun,
+      associationRules,
+      orders,
+      addAuditEvent,
+      broadcastSync,
+      pushToast,
+    ]
+  );
+
+  const overrideAssociationRule = useCallback(
+    (
+      ruleId: number,
+      patch: { bonusPoints?: number; multiplier?: number; isActive?: boolean }
+    ) => {
+      let beforeDesc = '';
+      let afterDesc = '';
+      let ruleLabel = `Rule #${ruleId}`;
+
+      setAssociationRules((prev) =>
+        prev.map((r) => {
+          if (r.ruleId !== ruleId) return r;
+          ruleLabel = `Rule #${r.ruleId} (${formatRuleLabel(r, menuItems)})`;
+          beforeDesc = `+${r.bonusPoints} pts · ${r.multiplier.toFixed(2)}× · ${
+            r.isActive ? 'Active' : 'Disabled'
+          }`;
+          const updated: AssociationRule = {
+            ...r,
+            bonusPoints:
+              patch.bonusPoints !== undefined
+                ? Math.max(0, Math.min(120, Math.round(patch.bonusPoints)))
+                : r.bonusPoints,
+            multiplier:
+              patch.multiplier !== undefined
+                ? Math.max(1.0, Math.min(2.0, Number(patch.multiplier.toFixed(2))))
+                : r.multiplier,
+            isActive: patch.isActive !== undefined ? patch.isActive : r.isActive,
+            isManualOverride: true,
+          };
+          afterDesc = `+${updated.bonusPoints} pts · ${updated.multiplier.toFixed(2)}× · ${
+            updated.isActive ? 'Active' : 'Disabled'
+          }`;
+          return updated;
+        })
+      );
+
+      addAuditEvent({
+        actorName: 'Lia Mendoza',
+        actorInitials: 'LM',
+        actorRole: 'Owner · Admin',
+        action: 'Overrode Apriori rule',
+        target: ruleLabel,
+        branch: 'All 4 branches',
+        device: 'Chrome · Desktop',
+        severity: 'Warning',
+        category: 'Big D. Points',
+        diffBefore: beforeDesc,
+        diffAfter: afterDesc,
+      });
+
+      setTimeout(broadcastSync, 20);
+      pushToast({
+        title: `Updated ${ruleLabel}`,
+        subtitle: afterDesc,
+        tone: 'emerald',
+      });
+    },
+    [menuItems, addAuditEvent, broadcastSync, pushToast]
+  );
+
+  const updateGlobalMaxBonusCap = useCallback(
+    (newCap: number) => {
+      const clamped = Math.max(15, Math.min(150, Math.round(newCap)));
+      const prevCap = globalMaxBonusCap;
+      setGlobalMaxBonusCap(clamped);
+      addAuditEvent({
+        actorName: 'Lia Mendoza',
+        actorInitials: 'LM',
+        actorRole: 'Owner · Admin',
+        action: 'Updated loyalty max bonus cap',
+        target: `Global dynamic bonus ceiling`,
+        branch: 'All 4 branches',
+        device: 'Chrome · Desktop',
+        severity: 'Info',
+        category: 'Big D. Points',
+        diffBefore: `${prevCap} pts`,
+        diffAfter: `${clamped} pts`,
+      });
+      setTimeout(broadcastSync, 20);
+      pushToast({
+        title: `Global Bonus Cap Set to ${clamped} pts`,
+        subtitle: `Effective cap with oil guardrail: ${Math.floor(
+          clamped * latestOilTick.bonusCapMultiplier
+        )} pts`,
+        tone: 'amber',
+      });
+    },
+    [globalMaxBonusCap, latestOilTick, addAuditEvent, broadcastSync, pushToast]
+  );
+
+  const recordOilMarketScenario = useCallback(
+    (params: {
+      priceValue: number;
+      pctChange24h: number;
+      localDieselPhpPerLiter: number;
+    }) => {
+      const guardrail = deriveOilGuardrail(params.pctChange24h);
+      setOilPriceTicks((prev) => {
+        if (prev.length === 0) return prev;
+        const last = prev[prev.length - 1];
+        const updatedLast: OilPriceTick = {
+          ...last,
+          priceValue: Number(params.priceValue.toFixed(2)),
+          localDieselPhpPerLiter: Number(params.localDieselPhpPerLiter.toFixed(2)),
+          pctChange24h: Number(params.pctChange24h.toFixed(2)),
+          trendStatus: guardrail.trendStatus,
+          bonusCapMultiplier: guardrail.bonusCapMultiplier,
+        };
+        return [...prev.slice(0, -1), updatedLast];
+      });
+
+      addAuditEvent({
+        actorName: 'Macro Oil Guardrail',
+        actorInitials: 'OG',
+        actorRole: 'Guardrail Feed',
+        action: 'Updated fuel guardrail signal',
+        target: `$${params.priceValue.toFixed(2)}/bbl (${
+          params.pctChange24h >= 0 ? `+${params.pctChange24h.toFixed(2)}%` : `${params.pctChange24h.toFixed(2)}%`
+        })`,
+        branch: 'All 4 branches',
+        device: 'DOE / EIA Feed',
+        severity: guardrail.bonusCapMultiplier < 1 ? 'Warning' : 'Info',
+        category: 'Big D. Points',
+        diffBefore: `${Math.round(latestOilTick.bonusCapMultiplier * 100)}% bonus cap`,
+        diffAfter: `${Math.round(guardrail.bonusCapMultiplier * 100)}% bonus cap (${guardrail.trendStatus.replace('_', ' ')})`,
+      });
+
+      setTimeout(broadcastSync, 20);
+      pushToast({
+        title: `Oil Guardrail: ${Math.round(guardrail.bonusCapMultiplier * 100)}% Bonus Cap`,
+        subtitle: `$${params.priceValue.toFixed(2)}/bbl · Menu prices unchanged; loyalty bonus bounded`,
+        tone: guardrail.bonusCapMultiplier < 1 ? 'amber' : 'emerald',
+      });
+    },
+    [latestOilTick, addAuditEvent, broadcastSync, pushToast]
+  );
 
   const resetDemoData = useCallback(() => {
     setOrders(INITIAL_PORTAL_ORDERS);
     setSoldOutItemIds(['ce-hazelnut-charcoal']);
     setSoldOutAddOnIds([]);
     setCustomerPoints(1240);
+    setPointsLedger(INITIAL_POINTS_LEDGER);
+    setLoyaltyTransactions(INITIAL_LOYALTY_TRANSACTIONS);
+    setMiningRuns(INITIAL_MINING_RUNS);
+    setAssociationRules(INITIAL_ASSOCIATION_RULES);
+    setDailyAprioriMetrics(INITIAL_DAILY_APRIORI_METRICS);
+    setOilPriceTicks(INITIAL_OIL_PRICE_TICKS);
+    setGlobalMaxBonusCap(DEFAULT_GLOBAL_MAX_BONUS_CAP);
+    setTimeout(broadcastSync, 20);
     pushToast({
       title: 'Big D. Hub Demo Data Restored',
       tone: 'amber',
     });
-  }, [pushToast]);
+  }, [broadcastSync, pushToast]);
 
   const sendChatMessage = useCallback(
     (ch: 'ai' | 'hr' | 'manager' | 'staff-group', text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const nowTime = formatManilaTime(new Date(), false);
       const userMsg: ChatMessage = {
         id: `msg-${Date.now()}`,
         sender: 'me',
@@ -1166,7 +1857,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         [ch]: [...prev[ch], userMsg],
       }));
 
-      // Smart contextual auto-reply
       setTimeout(() => {
         let replyText = '';
         const q = trimmed.toLowerCase();
@@ -1176,13 +1866,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               0,
               1500 - customerPoints
             )} pts to Gold Cup)! You earn 1 point per ₱10 spent, and 300 pts gets ₱30 off at checkout.`;
-          } else if (q.includes('hour') || q.includes('branch') || q.includes('store') || q.includes('where')) {
+          } else if (
+            q.includes('hour') ||
+            q.includes('branch') ||
+            q.includes('store') ||
+            q.includes('where') ||
+            q.includes('location')
+          ) {
             replyText =
-              'We have 3 open hubs today: Maginhawa Hub (7 AM–10 PM), Katipunan Hub (6:30 AM–11 PM), and Tomas Morato Hub (8 AM–9 PM).';
+              'Our 4 official Big D. Coffee & Tea Hub locations: Santa Rosa (Centro de San Lorenzo, Malitlit · Open), Katapatan Homes Cabuyao (Always open 24h), Uno Cabuyao (12 P. Burgos St. · Opening Soon), and Taguig (F. Manalo, Calzada Tipas)!';
           } else if (q.includes('order') || q.includes('track') || q.includes('status')) {
             const active = orders.find((o) => o.id === trackedOrderId) || orders[0];
             replyText = active
-              ? `Order ${active.id} (${active.fulfillmentType}) at ${active.branchName} is currently "${active.status.toUpperCase()}".`
+              ? `Order ${active.id} (${active.fulfillmentType}) at Big D. ${active.branchName} is currently "${active.status.toUpperCase()}".`
               : 'No active orders right now — tap Menu to customize a Juts (16 oz) or Daks (22 oz) drink!';
           } else {
             replyText =
@@ -1202,10 +1898,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           id: `msg-reply-${Date.now()}`,
           sender: 'them',
           senderName: ch === 'staff-group' ? 'Rica S.' : undefined,
-          senderMeta: ch === 'staff-group' ? 'Cashier · Maginhawa Hub' : undefined,
+          senderMeta: ch === 'staff-group' ? 'Cashier · Santa Rosa' : undefined,
           senderInitials: ch === 'staff-group' ? 'RS' : undefined,
           text: replyText,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: formatManilaTime(new Date(), false),
         };
         setChats((prev) => ({
           ...prev,
@@ -1221,6 +1917,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         theme,
         toggleTheme,
+        productViewMode,
+        setProductViewMode,
+        toggleProductViewMode,
         portal,
         setPortal,
         authDefaultRole,
@@ -1236,6 +1935,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         openProductDetail,
         selectedBranchId,
         setSelectedBranchId,
+        userCoords,
+        locatingUser,
+        requestUserLocation,
+        branchWeather,
         menuBoardsOpen,
         setMenuBoardsOpen,
         isMenuDrawerOpen,
@@ -1257,8 +1960,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addReward,
         customerPoints,
         pointsLedger,
+        loyaltyTransactions,
         redeemReward,
         adjustMemberPoints,
+        miningRuns,
+        activeMiningRun,
+        associationRules,
+        activeAssociationRules,
+        dailyAprioriMetrics,
+        oilPriceTicks,
+        latestOilTick,
+        globalMaxBonusCap,
+        isBatchMining,
+        evaluateCurrentCart,
+        quickAddProductToCart,
+        triggerDailyAprioriMining,
+        overrideAssociationRule,
+        updateGlobalMaxBonusCap,
+        recordOilMarketScenario,
         customerProfile,
         updateCustomerProfile,
         customers,
@@ -1271,6 +1990,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSelectedSelfieId,
         resolveSelfieReview,
         recordStaffClockIn,
+        staffClockInTime,
         auditLogs,
         addAuditEvent,
         cart,

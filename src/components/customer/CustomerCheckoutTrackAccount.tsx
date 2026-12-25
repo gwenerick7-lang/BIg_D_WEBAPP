@@ -1,17 +1,41 @@
 import React, { useState } from 'react';
-import { Minus, Plus, ShoppingBag } from 'lucide-react';
+import {
+  Crosshair,
+  ExternalLink,
+  Minus,
+  Navigation,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+} from 'lucide-react';
 import { MENU_ITEMS } from '../../data/menuData';
-import { FulfillmentType, PaymentMethod } from '../../types/menu';
+import { formatRuleLabel } from '../../services/loyaltyRuleService';
+import {
+  formatManilaTime,
+  getGoogleMapsDirectionsUrl,
+  getGoogleMapsSearchUrl,
+  useLiveClock,
+} from '../../services/publicApis';
+import { BranchInfo, FulfillmentType, PaymentMethod } from '../../types/menu';
 import { useStore } from '../../context/StoreContext';
 import { DrinkArt } from '../DrinkArt';
+import { GoogleMapEmbed } from '../shared/GoogleMapEmbed';
 
 // ============================================================================
 // 05 CART VIEW (`05 Cart.pdf`)
 // ============================================================================
 export const CustomerCartView: React.FC = () => {
-  const { cart, updateCartQuantity, setCustomerScreen } = useStore();
+  const {
+    cart,
+    menuItems,
+    updateCartQuantity,
+    setCustomerScreen,
+    evaluateCurrentCart,
+    quickAddProductToCart,
+  } = useStore();
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const pointsEarned = Math.floor(subtotal / 10);
+  const loyalty = evaluateCurrentCart(subtotal);
 
   return (
     <div className="space-y-6">
@@ -96,6 +120,63 @@ export const CustomerCartView: React.FC = () => {
                 </div>
               );
             })}
+
+            {/* Precomputed Apriori Smart Bundle Upsell Strip */}
+            {loyalty.upsellSuggestions.length > 0 && (
+              <div className="rounded-[20px] bd-card p-4 sm:p-5 space-y-3 border-amber-400/35">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                    <h3 className="font-display font-extrabold text-sm sm:text-base">
+                      Frequently paired · Unlock bigger bundle bonus
+                    </h3>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono-num font-bold bd-badge-amber">
+                    Precomputed Apriori
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {loyalty.upsellSuggestions.map((sug) => {
+                    const missingId = sug.missingProductIds[0];
+                    const missingItem = menuItems.find((m) => m.id === missingId);
+                    if (!missingItem) return null;
+                    const basePrice = missingItem.sizes[0]?.price ?? 0;
+
+                    return (
+                      <div
+                        key={sug.rule.ruleId}
+                        className="rounded-2xl bd-inset p-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <DrinkArt visual={missingItem.visual} size="sm" />
+                          <div className="min-w-0">
+                            <p className="font-bold text-xs sm:text-sm truncate">
+                              {missingItem.name}
+                            </p>
+                            <p className="text-[11px] bd-text-muted">
+                              ₱{basePrice} · {(sug.rule.confidence * 100).toFixed(0)}% pair rate ·
+                              Lift {sug.rule.lift.toFixed(2)}
+                            </p>
+                            <p className="text-[11px] font-bold text-emerald-500 mt-0.5">
+                              Unlock +{sug.projectedBonusPoints} bundle pts
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => quickAddProductToCart(missingItem.id)}
+                          className="shrink-0 px-3 py-2 rounded-full bd-btn-primary text-xs font-bold cursor-pointer"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right Summary Card (~34%) */}
@@ -104,10 +185,50 @@ export const CustomerCartView: React.FC = () => {
               <span>Subtotal</span>
               <span className="font-mono-num font-extrabold">₱{subtotal}</span>
             </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="bd-text-muted">Points you will earn</span>
-              <span className="font-mono-num font-bold">{pointsEarned}</span>
+
+            <div className="rounded-2xl bd-inset p-3.5 space-y-2 text-xs sm:text-sm">
+              <div className="flex items-center justify-between">
+                <span className="bd-text-muted">Base points (1 pt / ₱10)</span>
+                <span className="font-mono-num font-bold">+{loyalty.basePoints}</span>
+              </div>
+
+              {loyalty.matchedRule && loyalty.cappedDynamicBonus > 0 ? (
+                <div className="space-y-1 pt-1.5 border-t bd-divider">
+                  <div className="flex items-center justify-between text-emerald-500 font-bold">
+                    <span className="flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Bundle bonus (#{loyalty.matchedRule.ruleId})</span>
+                    </span>
+                    <span className="font-mono-num">+{loyalty.cappedDynamicBonus}</span>
+                  </div>
+                  <p className="text-[11px] bd-text-muted leading-snug">
+                    {formatRuleLabel(loyalty.matchedRule, menuItems)} · Lift{' '}
+                    {loyalty.matchedRule.lift.toFixed(2)} · {loyalty.matchedRule.multiplier.toFixed(2)}×
+                  </p>
+                  {loyalty.wasGuardrailCapped && (
+                    <p className="text-[11px] text-amber-500 font-medium flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3 shrink-0" />
+                      <span>
+                        Bounded at +{loyalty.effectiveCap} pts (
+                        {Math.round(loyalty.oilCapMultiplier * 100)}% macro fuel guardrail)
+                      </span>
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] bd-text-muted pt-1 border-t bd-divider">
+                  Pair popular drinks &amp; meals to unlock automatic Apriori bundle bonus points!
+                </p>
+              )}
+
+              <div className="flex items-center justify-between pt-1.5 border-t bd-divider font-bold text-sm">
+                <span>Points you will earn</span>
+                <span className="font-mono-num text-amber-500">
+                  +{loyalty.finalLoyaltyAward} pts
+                </span>
+              </div>
             </div>
+
             <p className="text-xs bd-text-muted">Delivery fee is added at check out.</p>
             <button
               type="button"
@@ -129,11 +250,14 @@ export const CustomerCartView: React.FC = () => {
 export const CustomerCheckoutView: React.FC = () => {
   const {
     cart,
+    menuItems,
     branches,
     selectedBranchId,
     setSelectedBranchId,
     customerProfile,
     customerPoints,
+    evaluateCurrentCart,
+    quickAddProductToCart,
     placeOrder,
     setCustomerScreen,
   } = useStore();
@@ -150,6 +274,7 @@ export const CustomerCheckoutView: React.FC = () => {
   const deliveryFee = mode === 'delivery' ? selectedBranch.deliveryFee : 0;
   const discount = usePoints && customerPoints >= 300 ? 30 : 0;
   const total = Math.max(0, subtotal + deliveryFee - discount);
+  const loyalty = evaluateCurrentCart(total);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,6 +448,67 @@ export const CustomerCheckoutView: React.FC = () => {
             </div>
           </div>
 
+          {/* Precomputed Dynamic Loyalty Award Breakdown (No sync Apriori!) */}
+          <div className="rounded-2xl bd-inset p-3.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between font-semibold">
+              <span className="bd-text-muted">Base loyalty earn</span>
+              <span className="font-mono-num">+{loyalty.basePoints} pts</span>
+            </div>
+
+            {loyalty.matchedRule && loyalty.cappedDynamicBonus > 0 && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-emerald-500 font-bold">
+                  <span className="flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Apriori Bundle #{loyalty.matchedRule.ruleId}</span>
+                  </span>
+                  <span className="font-mono-num">+{loyalty.cappedDynamicBonus} pts</span>
+                </div>
+                <p className="text-[11px] bd-text-muted">
+                  {formatRuleLabel(loyalty.matchedRule, menuItems)}
+                </p>
+                {loyalty.oilCapMultiplier < 1 && (
+                  <p className="text-[11px] text-amber-500">
+                    Macro fuel cap active: max +{loyalty.effectiveCap} bonus pts (
+                    {Math.round(loyalty.oilCapMultiplier * 100)}%)
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="pt-1.5 border-t bd-divider flex items-center justify-between font-bold text-sm">
+              <span>Total Big D. Points awarded</span>
+              <span className="font-mono-num text-amber-500">
+                +{loyalty.finalLoyaltyAward} pts
+              </span>
+            </div>
+          </div>
+
+          {loyalty.upsellSuggestions[0] && (() => {
+            const sug = loyalty.upsellSuggestions[0];
+            const missingItem = menuItems.find((m) => m.id === sug.missingProductIds[0]);
+            if (!missingItem) return null;
+            return (
+              <div className="rounded-2xl border border-dashed border-amber-400/50 bg-amber-400/8 p-3 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-bold truncate">
+                    Add {missingItem.name} (+₱{missingItem.sizes[0]?.price ?? 0})
+                  </p>
+                  <p className="text-[11px] bd-text-muted">
+                    Upgrades bundle bonus to +{sug.projectedBonusPoints} pts
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => quickAddProductToCart(missingItem.id)}
+                  className="shrink-0 px-3 py-1.5 rounded-full bd-btn-primary text-xs font-bold cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
+            );
+          })()}
+
           <button
             type="submit"
             disabled={cart.length === 0}
@@ -350,9 +536,21 @@ export const CustomerOrderTrackView: React.FC = () => {
   } = useStore();
 
   const isPickupView = customerScreen === 'pickup';
+  const clock = useLiveClock();
   const order = orders.find((o) => o.id === trackedOrderId) || orders[0];
   const branch =
     branches.find((b) => b.id === order?.branchId) || branches[0];
+
+  const createdDate = order ? new Date(order.createdAt) : clock.now;
+  const placedTimeStr = formatManilaTime(createdDate, false);
+  const readyEtaStr = formatManilaTime(
+    new Date(createdDate.getTime() + 15 * 60 * 1000),
+    false
+  );
+  const deliveryEtaStr = formatManilaTime(
+    new Date(createdDate.getTime() + 35 * 60 * 1000),
+    false
+  );
 
   const getStepState = (idx: number): 'done' | 'active' | 'upcoming' => {
     const st = order?.status || 'preparing';
@@ -370,14 +568,14 @@ export const CustomerOrderTrackView: React.FC = () => {
   };
 
   const deliverySteps = [
-    { title: 'Order placed', desc: '11:42 AM' },
-    { title: 'Preparing your order', desc: 'Baristas & kitchen are preparing your order' },
+    { title: 'Order placed', desc: placedTimeStr },
+    { title: 'Preparing your order', desc: `Baristas & kitchen at ${branch.shortName} are preparing` },
     { title: 'Out for delivery', desc: 'Rider picks up when ready' },
-    { title: 'Delivered', desc: 'Estimated 12:25 PM' },
+    { title: 'Delivered', desc: `Estimated ${deliveryEtaStr}` },
   ];
 
   const pickupSteps = [
-    { title: 'Order placed', desc: '11:42 AM' },
+    { title: 'Order placed', desc: placedTimeStr },
     { title: 'Preparing your order', desc: 'Ready in about 15 minutes' },
     { title: 'Ready for pick up', desc: 'We will notify you' },
     { title: 'Collected', desc: 'Show your code at the counter' },
@@ -393,7 +591,18 @@ export const CustomerOrderTrackView: React.FC = () => {
           <h1 className="font-display text-3xl sm:text-4xl font-black">
             Delivery &amp; pick up
           </h1>
-          <p className="text-sm bd-text-muted mt-1">Order {order?.id || 'BD-2041'}</p>
+          <p className="text-sm bd-text-muted mt-1">
+            Order {order?.id || 'BD-2041'} · Live PHT {clock.formattedTime}
+          </p>
+          {order?.earnedBonusPoints && order.earnedBonusPoints > 0 ? (
+            <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bd-badge-emerald">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>
+                +{order.earnedBasePoints ?? 0} base +{order.earnedBonusPoints} Apriori bundle pts
+                credited ({order.matchedRuleSummary || `Rule #${order.matchedRuleId}`})
+              </span>
+            </div>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -427,7 +636,7 @@ export const CustomerOrderTrackView: React.FC = () => {
               <p className="text-[11px] font-bold uppercase tracking-widest bd-text-muted">
                 ESTIMATED ARRIVAL
               </p>
-              <p className="font-display text-4xl font-black mt-1">12:25 PM</p>
+              <p className="font-display text-4xl font-black mt-1">{deliveryEtaStr}</p>
             </div>
 
             <div className="flex items-center justify-between gap-3">
@@ -475,10 +684,19 @@ export const CustomerOrderTrackView: React.FC = () => {
               <p className="text-xs sm:text-sm bd-text-muted">{branch.hours}</p>
             </div>
 
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bd-badge-amber">
-                Ready around 11:57 AM
+                Ready around {readyEtaStr}
               </span>
+              <a
+                href={getGoogleMapsDirectionsUrl(branch.lat, branch.lng, branch.address)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bd-pill"
+              >
+                <Navigation className="w-3 h-3 text-amber-500" />
+                <span>Google Maps</span>
+              </a>
             </div>
           </div>
         )}
@@ -511,113 +729,116 @@ export const CustomerOrderTrackView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Live Hub Map Preview */}
+      <GoogleMapEmbed branch={branch} heightClass="h-64 sm:h-72" />
     </div>
   );
 };
 
+function branchStatusBadgeStyle(status: BranchInfo['status']): string {
+  if (status === 'Closed now') return 'bd-badge-rose';
+  if (status === 'Opening Soon') return 'bd-badge-amber';
+  return 'bd-badge-emerald';
+}
+
 // ============================================================================
-// 09 STORE LOCATOR VIEW (`09 Store locator.pdf`)
+// 09 STORE LOCATOR VIEW (`09 Store locator.pdf` + Live Google Maps + 4 Real Hubs)
 // ============================================================================
 export const CustomerStoresView: React.FC = () => {
-  const { branches, selectedBranchId, setSelectedBranchId, setCustomerScreen } = useStore();
+  const {
+    branches,
+    selectedBranchId,
+    setSelectedBranchId,
+    locatingUser,
+    requestUserLocation,
+    userCoords,
+    setCustomerScreen,
+  } = useStore();
+
   const activeBranch =
     branches.find((b) => b.id === selectedBranchId) || branches[0];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl sm:text-4xl font-black">Store locator</h1>
-        <p className="text-sm bd-text-muted mt-1">
-          Three Big D. Coffee &amp; Tea Hub branches in Quezon City. Pick one for pick up.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl font-black">Store locator</h1>
+          <p className="text-sm bd-text-muted mt-1">
+            Four official Big D. Coffee &amp; Tea Hub locations in Laguna &amp; Taguig. Select a
+            branch to view on Google Maps.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={requestUserLocation}
+          disabled={locatingUser}
+          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
+        >
+          <Crosshair className="w-4 h-4 text-amber-500" />
+          <span>
+            {locatingUser
+              ? 'Finding your GPS...'
+              : userCoords
+              ? 'GPS Distances Active'
+              : 'Use my location'}
+          </span>
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Stylized Interactive Street Map (~62%) */}
-        <div
-          className="lg:col-span-7 relative h-72 sm:h-[420px] rounded-[22px] overflow-hidden border bd-divider"
-          style={{ backgroundColor: 'var(--bd-map-land)' }}
-        >
-          {/* Grid Roads matching `09 Store locator.pdf` */}
-          <div
-            className="absolute inset-y-0 left-[18%] w-2.5"
-            style={{ backgroundColor: 'var(--bd-map-road)' }}
-          />
-          <div
-            className="absolute inset-y-0 left-[70%] w-2.5"
-            style={{ backgroundColor: 'var(--bd-map-road)' }}
-          />
-          <div
-            className="absolute inset-x-0 top-[36%] h-2.5"
-            style={{ backgroundColor: 'var(--bd-map-road)' }}
-          />
-          <div
-            className="absolute inset-x-0 top-[76%] h-2.5"
-            style={{ backgroundColor: 'var(--bd-map-road)' }}
-          />
-
-          {/* Park Block */}
-          <div
-            className="absolute right-[10%] top-[48%] w-28 sm:w-36 h-24 sm:h-28 rounded-sm opacity-85"
-            style={{ backgroundColor: 'var(--bd-map-park)' }}
-          />
-
-          {/* Interactive Branch Map Pins */}
-          {branches.map((b) => {
-            const selected = b.id === selectedBranchId;
-            return (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => setSelectedBranchId(b.id)}
-                style={{ left: `${b.mapX}%`, top: `${b.mapY}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 cursor-pointer group"
-              >
-                <span
-                  className={`rounded-full flex items-center justify-center shadow-lg transition-transform group-hover:scale-110 ${
-                    selected
-                      ? 'w-7 h-7 bg-amber-400 ring-4 ring-amber-400/30'
-                      : 'w-5 h-5 bg-white border border-zinc-400'
-                  }`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      selected ? 'bg-zinc-950' : 'bg-zinc-700'
-                    }`}
-                  />
-                </span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bd-card shadow-sm">
-                  {b.name.replace(' Hub', '')}
-                </span>
-              </button>
-            );
-          })}
+        {/* Live Interactive Google Maps Embed (~58%) */}
+        <div className="lg:col-span-7 space-y-3">
+          <GoogleMapEmbed branch={activeBranch} heightClass="h-80 sm:h-[520px]" />
         </div>
 
-        {/* Right Branch Cards + Actions (~38%) */}
-        <div className="lg:col-span-5 space-y-3.5">
+        {/* Right 4 Official Real Branch Cards + Actions (~42%) */}
+        <div className="lg:col-span-5 space-y-3">
           {branches.map((b) => {
             const selected = b.id === selectedBranchId;
             return (
               <div
                 key={b.id}
                 onClick={() => setSelectedBranchId(b.id)}
-                className={`rounded-[18px] p-4 sm:p-5 transition-all cursor-pointer ${
+                className={`rounded-[18px] p-4 transition-all cursor-pointer ${
                   selected
-                    ? 'bd-card !border-[1.5px] !border-amber-400'
+                    ? 'bd-card !border-[1.5px] !border-amber-400 shadow-md'
                     : 'bd-card hover:border-amber-400/40'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display font-bold text-base sm:text-lg">{b.name}</h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-emerald">
-                    Open
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="font-display font-bold text-sm sm:text-base leading-snug">
+                    {b.name}
+                  </h3>
+                  <span
+                    className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${branchStatusBadgeStyle(
+                      b.status
+                    )}`}
+                  >
+                    {b.status}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm bd-text-muted mt-1">{b.address}</p>
-                <p className="text-xs sm:text-sm font-medium mt-1.5">
-                  {b.hours} · {b.distanceKm} km away
+
+                <p className="text-xs bd-text-muted mt-1">
+                  {b.shopType} · {b.socialProof} · {b.distanceMi} mi ({b.distanceKm} km)
                 </p>
+
+                <p className="text-xs sm:text-sm mt-1.5 leading-relaxed">{b.address}</p>
+
+                <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t bd-divider text-xs">
+                  <span className="bd-text-muted">{b.hours}</span>
+                  <a
+                    href={getGoogleMapsDirectionsUrl(b.lat, b.lng, b.address)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-bold text-amber-500 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Directions</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
             );
           })}
@@ -625,10 +846,13 @@ export const CustomerStoresView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
+              disabled={activeBranch.status === 'Closed now'}
               onClick={() => setCustomerScreen('catalog')}
               className="px-5 py-3 rounded-full bd-btn-primary text-xs sm:text-sm cursor-pointer"
             >
-              Pick up at {activeBranch.name.replace(' Hub', '')}
+              {activeBranch.status === 'Closed now'
+                ? `${activeBranch.shortName} is Closed now`
+                : `Order from ${activeBranch.shortName}`}
             </button>
             <button
               type="button"
@@ -646,14 +870,30 @@ export const CustomerStoresView: React.FC = () => {
 };
 
 // ============================================================================
-// 10 BIG D. POINTS VIEW (`10 Misha Points.pdf` -> Rebranded `Big D. Points`)
+// 10 BIG D. POINTS LOYALTY VIEW
 // ============================================================================
 export const CustomerPointsView: React.FC = () => {
-  const { customerPoints, pointsLedger, rewards, redeemReward } = useStore();
+  const {
+    customerPoints,
+    pointsLedger,
+    rewards,
+    redeemReward,
+    activeAssociationRules,
+    menuItems,
+    latestOilTick,
+    globalMaxBonusCap,
+    quickAddProductToCart,
+    setCustomerScreen,
+  } = useStore();
   const pointsToGold = Math.max(0, 1500 - customerPoints);
   const progressPct = Math.min(100, Math.round((customerPoints / 1500) * 100));
 
   const visibleRewards = rewards.filter((r) => r.active).slice(0, 4);
+  const featuredBundleRules = activeAssociationRules
+    .filter((r) => r.isActive && r.changeStatus !== 'dropped')
+    .sort((a, b) => b.lift - a.lift)
+    .slice(0, 3);
+  const effectiveBonusCap = Math.floor(globalMaxBonusCap * latestOilTick.bonusCapMultiplier);
 
   return (
     <div className="space-y-7">
@@ -730,6 +970,62 @@ export const CustomerPointsView: React.FC = () => {
               </button>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Active Apriori Bundle Boosters */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-amber-400" />
+              <span>Today&apos;s Bundle Point Boosters</span>
+            </h2>
+            <p className="text-xs sm:text-sm bd-text-muted mt-0.5">
+              Discovered daily from real Big D. baskets · Current max bonus cap: +{effectiveBonusCap} pts/order
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {featuredBundleRules.map((rule) => {
+            const allSkus = [...rule.antecedentIds, ...rule.consequentIds];
+            return (
+              <div
+                key={rule.ruleId}
+                className="rounded-[20px] bd-card p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold bd-badge-amber">
+                      +{rule.bonusPoints} pts · {rule.multiplier.toFixed(2)}×
+                    </span>
+                    <span className="text-[11px] font-mono-num bd-text-muted">
+                      Lift {rule.lift.toFixed(2)}
+                    </span>
+                  </div>
+                  <h3 className="font-display font-bold text-base leading-snug">
+                    {formatRuleLabel(rule, menuItems)}
+                  </h3>
+                  <p className="text-xs bd-text-muted">
+                    Order these together in one basket to automatically trigger bonus Big D. Points
+                    at checkout.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    allSkus.forEach((sku) => quickAddProductToCart(sku));
+                    setCustomerScreen('cart');
+                  }}
+                  className="w-full py-2.5 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
+                >
+                  Add bundle to cart
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>
@@ -1011,14 +1307,26 @@ export const CustomerContactView: React.FC = () => {
                 {branch.name.toUpperCase()}
               </p>
               <p className="text-sm font-medium mt-1">{branch.address}</p>
+              <p className="text-xs bd-text-muted mt-1">{branch.hours}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setCustomerScreen('stores')}
-              className="px-5 py-2.5 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
-            >
-              Open store locator
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setCustomerScreen('stores')}
+                className="px-4 py-2 rounded-full bd-btn-secondary text-xs sm:text-sm cursor-pointer"
+              >
+                Open store locator
+              </button>
+              <a
+                href={getGoogleMapsSearchUrl(branch.name, branch.address)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bd-pill text-xs font-bold text-amber-500"
+              >
+                <span>Google Maps</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
           </div>
         </div>
       </div>
