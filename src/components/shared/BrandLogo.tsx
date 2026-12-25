@@ -23,21 +23,15 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       onClick={onClick}
       className={`inline-flex items-center gap-2.5 select-none ${onClick ? 'cursor-pointer group' : ''}`}
     >
-      <div
+      <img
+        src={assetUrl('/assets/big_d_logo-removebg-preview.png')}
+        alt="BIG D. Coffee & Tea Hub"
         className={`${
-          compact ? 'h-9 w-32 sm:w-36' : 'h-10 w-36 sm:w-42'
-        } overflow-hidden flex items-center justify-start`}
-      >
-        <img
-          src={assetUrl('/assets/big_d_logo-removebg-preview.png')}
-          alt="BIG D. Coffee & Tea Hub"
-          className={`${
-            compact ? 'w-38 sm:w-42' : 'w-42 sm:w-46'
-          } max-w-none h-auto transition-opacity ${
-            isDark ? 'brightness-0 invert opacity-95 group-hover:opacity-100' : 'brightness-0 opacity-90 group-hover:opacity-100'
-          }`}
-        />
-      </div>
+          compact ? 'h-7 sm:h-8' : 'h-8 sm:h-9'
+        } w-auto max-w-none object-contain shrink-0 transition-opacity ${
+          isDark ? 'brightness-0 invert opacity-95 group-hover:opacity-100' : 'brightness-0 opacity-90 group-hover:opacity-100'
+        }`}
+      />
 
       {badge === 'Staff' && (
         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bd-badge-emerald">
