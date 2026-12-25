@@ -276,11 +276,11 @@ export const OilPriceTickerWidget: React.FC<OilPriceTickerWidgetProps> = ({
           )}
           <div className="min-w-0">
             <p className="text-xs font-bold text-white">
-              Effective Bonus Cap: {Math.round(latestOilTick.bonusCapMultiplier * 100)}% (
+              Current Bonus Limit: {Math.round(latestOilTick.bonusCapMultiplier * 100)}% (
               <span className="text-amber-400 font-mono-num">+{effectiveCap} pts</span> max)
             </p>
             <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">
-              Bounds Apriori bonus points during fuel spikes; menu prices stay fixed.
+              Caps extra combo reward points during fuel price spikes so menu prices stay fixed.
             </p>
           </div>
         </div>
@@ -302,9 +302,9 @@ export const OilPriceTickerWidget: React.FC<OilPriceTickerWidgetProps> = ({
           <div className="flex items-center justify-between text-[11px] text-zinc-400">
             <span className="font-bold uppercase tracking-wider flex items-center gap-1">
               <SlidersHorizontal className="w-3 h-3 text-amber-400" />
-              <span>Test Guardrail Signal</span>
+              <span>Simulate Fuel Price Change</span>
             </span>
-            <span className="font-mono-num">Std cap: {globalMaxBonusCap} pts</span>
+            <span className="font-mono-num">Normal limit: {globalMaxBonusCap} pts</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -364,10 +364,10 @@ export const OilPriceTickerWidget: React.FC<OilPriceTickerWidgetProps> = ({
               const parsed = parseInt(capDraft, 10);
               if (!Number.isNaN(parsed)) updateGlobalMaxBonusCap(parsed);
             }}
-            className="flex items-center gap-2 pt-1"
+            className="flex flex-wrap items-center gap-2 pt-1"
           >
             <label className="text-[11px] text-zinc-300 whitespace-nowrap">
-              Global Max Bonus:
+              Max Reward Points per Order:
             </label>
             <input
               type="number"
