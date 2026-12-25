@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { VisualStyle } from '../types/menu';
 import { useStore } from '../context/StoreContext';
+import { assetUrl } from '../utils/assetUrl';
 
 const LazyModel3DViewer = React.lazy(() => import('./shared/Model3DViewer'));
 
@@ -73,15 +74,15 @@ export const DrinkArt: React.FC<DrinkArtProps> = ({
           }
         >
           <LazyModel3DViewer
-            modelUrl={visual.modelUrl}
-            fallbackImageUrl={visual.imageUrl}
+            modelUrl={assetUrl(visual.modelUrl)}
+            fallbackImageUrl={visual.imageUrl ? assetUrl(visual.imageUrl) : undefined}
             kind={visual.kind}
             interactive={interactive3D}
           />
         </Suspense>
       ) : visual.imageUrl ? (
         <img
-          src={visual.imageUrl}
+          src={assetUrl(visual.imageUrl)}
           alt=""
           loading="lazy"
           decoding="async"

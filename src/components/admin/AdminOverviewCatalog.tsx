@@ -12,6 +12,7 @@ import { formatRuleLabel } from '../../services/loyaltyRuleService';
 import { useStore } from '../../context/StoreContext';
 import { GoogleMapEmbed } from '../shared/GoogleMapEmbed';
 import { OilPriceTickerWidget } from './OilPriceTickerWidget';
+import { assetUrl } from '../../utils/assetUrl';
 
 function orderStatusBadge(st: OrderStatus) {
   switch (st) {
@@ -1245,7 +1246,7 @@ export const AdminMenuPricesView: React.FC<{ searchQuery: string }> = ({ searchQ
                       <div className="flex items-center gap-3">
                         {item.visual.imageUrl ? (
                           <img
-                            src={item.visual.imageUrl}
+                            src={assetUrl(item.visual.imageUrl)}
                             alt={item.name}
                             className="w-9 h-9 rounded-lg object-contain shrink-0 bd-inset p-0.5"
                             style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.3))' }}

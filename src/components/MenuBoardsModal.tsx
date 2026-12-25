@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, ZoomIn, ZoomOut } from 'lucide-react';
+import { assetUrl } from '../utils/assetUrl';
 
 interface MenuBoardsModalProps {
   isOpen: boolean;
@@ -78,7 +79,7 @@ export const MenuBoardsModal: React.FC<MenuBoardsModalProps> = ({ isOpen, onClos
         onClick={(e) => e.stopPropagation()}
       >
         <img
-          src={activeBoard.src}
+          src={assetUrl(activeBoard.src)}
           alt={activeBoard.label}
           onClick={() => setZoomed((z) => !z)}
           className={`rounded-2xl border border-white/20 shadow-2xl transition-all cursor-zoom-in ${

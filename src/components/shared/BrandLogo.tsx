@@ -1,5 +1,6 @@
 import React from 'react';
 import { useStore } from '../../context/StoreContext';
+import { assetUrl } from '../../utils/assetUrl';
 
 interface BrandLogoProps {
   forceDarkSurface?: boolean;
@@ -28,7 +29,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         } overflow-hidden flex items-center justify-start`}
       >
         <img
-          src="/assets/big_d_logo-removebg-preview.png"
+          src={assetUrl('/assets/big_d_logo-removebg-preview.png')}
           alt="BIG D. Coffee & Tea Hub"
           className={`${
             compact ? 'w-38 sm:w-42' : 'w-42 sm:w-46'
