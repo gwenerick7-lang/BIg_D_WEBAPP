@@ -91,12 +91,12 @@ const BRANCH_MENUS: BranchMenuGroup[] = [
       {
         id: 'kat-drinks',
         categoryLabel: 'Drinks Menu',
-        src: '/assets/big_d_drinks_menu.jpg',
+        src: '/assets/katapatan-boards/drinks_menu.jpg',
       },
       {
         id: 'kat-food',
         categoryLabel: 'Snacks, Rice Meals & Extras',
-        src: '/assets/big_d_snacks_meals_extras.jpg',
+        src: '/assets/katapatan-boards/snacks_meals_extras.jpg',
       },
     ],
   },
